@@ -1,0 +1,911 @@
+/* =========================================================
+   EL VALOR DE LA VERDAD — TV Stage Styles
+   Matches Panamericana TV 2025 duotone cyan/red studio +
+   classic glowing concentric polygraph emblem.
+   Safe motion (<= 3 flashes/s, prefers-reduced-motion respected).
+   ========================================================= */
+
+.tv-stage {
+  position: relative;
+  min-height: 100dvh;
+  width: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-void);
+}
+
+.tv-stage[hidden],
+.host-console[hidden] {
+  display: none !important;
+}
+
+/* Iconic Split Duotone Studio Backdrop (Electric Blue Left / Crimson Right) */
+.stage-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 60% 70% at 8% 48%, rgba(0, 140, 255, 0.34), transparent 68%),
+    radial-gradient(ellipse 60% 70% at 92% 48%, rgba(229, 9, 20, 0.38), transparent 68%),
+    radial-gradient(ellipse 85% 42% at 50% 100%, rgba(16, 20, 48, 0.85), transparent 72%),
+    linear-gradient(135deg, #020816 0%, #050712 48%, #160307 100%);
+  transition: opacity var(--t-slow) var(--ease-broadcast), filter var(--t-slow) var(--ease-broadcast);
+}
+
+/* Verdict full-stage lighting wash */
+.stage-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 420ms var(--ease-broadcast);
+}
+
+.tv-stage[data-screen="VERDICT_TRUE"] .stage-bg::after {
+  opacity: 1;
+  background:
+    radial-gradient(ellipse 75% 65% at 50% 48%, rgba(0, 230, 118, 0.42), transparent 70%),
+    linear-gradient(180deg, rgba(0, 40, 22, 0.65), rgba(2, 16, 10, 0.85));
+}
+
+.tv-stage[data-screen="VERDICT_FALSE"] .stage-bg::after,
+.tv-stage[data-screen="RED_BUTTON"] .stage-bg::after {
+  opacity: 1;
+  background:
+    radial-gradient(ellipse 75% 65% at 50% 48%, rgba(255, 22, 36, 0.48), transparent 70%),
+    linear-gradient(180deg, rgba(58, 2, 7, 0.72), rgba(20, 2, 5, 0.88));
+}
+
+.tv-stage[data-screen="LEVEL_COMPLETE"] .stage-bg::after {
+  opacity: 1;
+  background:
+    radial-gradient(ellipse 75% 65% at 50% 45%, rgba(255, 209, 102, 0.28), transparent 68%),
+    radial-gradient(ellipse 50% 50% at 15% 50%, rgba(0, 168, 255, 0.22), transparent 65%);
+}
+
+/* Perspective Studio Laser Grid Lines (like TV background screens) */
+.stage-grid {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.42;
+  background-image:
+    linear-gradient(90deg, rgba(0, 168, 255, 0.22) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 90px 44px;
+  mask-image: linear-gradient(90deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.12) 45%, rgba(0,0,0,0.12) 55%, rgba(0,0,0,0.85) 100%);
+}
+
+.stage-lasers {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(112deg, transparent 0%, transparent 18%, rgba(0, 180, 255, 0.14) 18.4%, transparent 19%),
+    linear-gradient(-112deg, transparent 0%, transparent 18%, rgba(255, 30, 45, 0.16) 18.4%, transparent 19%),
+    linear-gradient(104deg, transparent 0%, transparent 32%, rgba(0, 160, 255, 0.09) 32.3%, transparent 33%),
+    linear-gradient(-104deg, transparent 0%, transparent 32%, rgba(255, 30, 45, 0.1) 32.3%, transparent 33%);
+}
+
+/* Polygraph Live Background Canvas */
+.polygraph-layer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 260px;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0.7;
+  transition: opacity var(--t-med) ease;
+}
+
+.tv-stage[data-screen="SUSPENSE"] .polygraph-layer {
+  opacity: 0.96;
+  height: 320px;
+}
+
+.tv-stage[data-screen="LADDER"] .polygraph-layer,
+.tv-stage[data-screen="FINALE"] .polygraph-layer {
+  opacity: 0.25;
+}
+
+#polygraph-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Subtle bottom stage smoke haze */
+.stage-fog {
+  position: fixed;
+  left: -10%;
+  right: -10%;
+  bottom: -40px;
+  height: 220px;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 40% 100% at 22% 100%, rgba(0, 160, 255, 0.24), transparent 70%),
+    radial-gradient(ellipse 40% 100% at 78% 100%, rgba(229, 9, 20, 0.24), transparent 70%);
+  filter: blur(22px);
+}
+
+/* Top Broadcast Bar */
+.tv-topbar {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 24px;
+  background: linear-gradient(180deg, rgba(2, 5, 14, 0.9), rgba(2, 5, 14, 0.0));
+  flex-wrap: wrap;
+}
+
+.tv-brand-mini {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: 1rem;
+}
+
+.brand-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--ev-blue-bright), var(--ev-red-bright));
+  box-shadow: 0 0 14px rgba(255, 30, 45, 0.7);
+}
+
+.tv-badges {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.tv-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  background: rgba(8, 13, 28, 0.78);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-heading);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  backdrop-filter: blur(8px);
+}
+
+.tv-pill--blue {
+  border-color: rgba(0, 175, 255, 0.45);
+  color: #b8e8ff;
+}
+
+.tv-pill--red {
+  border-color: rgba(255, 46, 61, 0.55);
+  color: #ffc5c9;
+}
+
+.tv-pill--gold {
+  border-color: rgba(255, 209, 102, 0.5);
+  color: var(--ev-gold);
+}
+
+.tv-quick-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: rgba(8, 14, 28, 0.72);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  transition: background-color var(--t-fast) ease, color var(--t-fast) ease, border-color var(--t-fast) ease;
+  backdrop-filter: blur(8px);
+}
+
+.icon-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.icon-btn[aria-pressed="true"] {
+  background: rgba(0, 153, 255, 0.22);
+  border-color: var(--ev-blue-bright);
+  color: #fff;
+}
+
+/* Main View Slot */
+.tv-main {
+  position: relative;
+  z-index: 5;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 24px 22px;
+}
+
+.screen {
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16px;
+}
+
+.screen:focus {
+  outline: none;
+}
+
+/* =========================================================
+   SCREEN 1: INTRO — Iconic Emblem & Sillón Rojo Plate
+   ========================================================= */
+.emblem-wrap {
+  position: relative;
+  width: clamp(270px, 42vw, 430px);
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-block: 4px;
+}
+
+.emblem-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 14px solid transparent;
+  background:
+    linear-gradient(135deg, #061430 0%, #050814 50%, #2b060c 100%) padding-box,
+    conic-gradient(from 190deg, var(--ev-blue-bright), var(--ev-blue), #163a72, var(--ev-red-bright), var(--ev-red), var(--ev-blue-bright)) border-box;
+  box-shadow:
+    0 0 55px rgba(0, 168, 255, 0.35),
+    0 0 55px rgba(229, 9, 20, 0.32),
+    inset 0 0 40px rgba(0, 0, 0, 0.8);
+}
+
+.emblem-ring-inner {
+  position: absolute;
+  inset: 22px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  border-top-color: var(--ev-blue-bright);
+  border-bottom-color: var(--ev-red-bright);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tv-stage:not([data-calm="true"]) .emblem-ring-inner {
+    animation: ring-slow-turn 18s linear infinite;
+  }
+}
+
+@keyframes ring-slow-turn {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.emblem-text {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 0.88;
+  text-transform: uppercase;
+  font-family: var(--font-display);
+  font-weight: 700;
+  user-select: none;
+}
+
+.emblem-el {
+  font-size: clamp(1.4rem, 2.5vw, 2.1rem);
+  letter-spacing: 0.2em;
+  background: var(--chrome-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.emblem-valor {
+  font-size: clamp(3.3rem, 7vw, 5.4rem);
+  letter-spacing: 0.03em;
+  background: var(--chrome-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(-3px 0 12px rgba(0, 153, 255, 0.6)) drop-shadow(3px 4px 12px rgba(229, 9, 20, 0.55));
+}
+
+.emblem-dela {
+  font-size: clamp(1.1rem, 2vw, 1.55rem);
+  letter-spacing: 0.28em;
+  color: #f4f7fb;
+  margin-block: 4px;
+}
+
+.emblem-verdad {
+  font-size: clamp(2.9rem, 6vw, 4.7rem);
+  letter-spacing: 0.04em;
+  background: var(--chrome-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(-3px 0 10px rgba(0, 153, 255, 0.5)) drop-shadow(3px 4px 16px rgba(229, 9, 20, 0.68));
+}
+
+.sillon-plate {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 36px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(90deg, rgba(0, 82, 165, 0.52), rgba(10, 14, 28, 0.92) 32%, rgba(10, 14, 28, 0.92) 68%, rgba(180, 10, 22, 0.58));
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(10px);
+}
+
+.sillon-label {
+  font-family: var(--font-heading);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ev-red-bright);
+}
+
+.sillon-name {
+  font-family: var(--font-display);
+  font-size: clamp(1.7rem, 3.8vw, 2.75rem);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fff;
+}
+
+.sillon-sub {
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+}
+
+.cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 4px;
+}
+
+.btn-tv {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 13px 28px;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  font-family: var(--font-heading);
+  font-size: 0.95rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  box-shadow: var(--shadow-btn);
+  transition: transform var(--t-fast) var(--ease-broadcast), background-color var(--t-fast) ease, border-color var(--t-fast) ease;
+}
+
+.btn-tv:hover {
+  transform: translateY(-2px);
+}
+
+.btn-tv:active {
+  transform: translateY(0);
+}
+
+.btn-tv--primary {
+  background: linear-gradient(135deg, var(--ev-red-bright), #a80410);
+  border-color: rgba(255, 130, 140, 0.5);
+  color: #fff;
+}
+
+.btn-tv--blue {
+  background: linear-gradient(135deg, #0ea5ff, #0257b3);
+  border-color: rgba(130, 220, 255, 0.5);
+  color: #fff;
+}
+
+.btn-tv--green {
+  background: linear-gradient(135deg, #00e676, #009c4d);
+  border-color: rgba(140, 255, 195, 0.55);
+  color: #031f10;
+}
+
+.btn-tv--ghost {
+  background: rgba(12, 18, 34, 0.8);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.btn-tv--gold {
+  background: linear-gradient(135deg, #ffe08a, #d18f00);
+  border-color: rgba(255, 240, 180, 0.6);
+  color: #241600;
+}
+
+/* =========================================================
+   SCREEN 2: LADDER — Escalera de Niveles y Premios
+   ========================================================= */
+.screen-heading {
+  font-family: var(--font-display);
+  font-size: clamp(1.9rem, 4.2vw, 3rem);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin: 0;
+  background: var(--chrome-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.ladder-board {
+  width: 100%;
+  max-width: 960px;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+}
+
+.ladder-row {
+  display: grid;
+  grid-template-columns: 112px 1fr minmax(180px, 270px);
+  align-items: center;
+  gap: 14px;
+  padding: 8px 18px;
+  border-radius: var(--radius-md);
+  background: rgba(7, 11, 24, 0.86);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  text-align: left;
+  backdrop-filter: blur(8px);
+}
+
+.ladder-row.is-active {
+  background: linear-gradient(90deg, rgba(0, 110, 220, 0.34), rgba(14, 18, 34, 0.94) 52%, rgba(229, 9, 20, 0.38));
+  border-color: rgba(255, 255, 255, 0.55);
+  box-shadow: 0 0 28px rgba(0, 153, 255, 0.25), 0 0 28px rgba(229, 9, 20, 0.25);
+  transform: scale(1.015);
+}
+
+.ladder-row.is-done {
+  background: linear-gradient(90deg, rgba(0, 140, 72, 0.34), rgba(6, 28, 18, 0.92));
+  border-color: rgba(0, 230, 118, 0.48);
+}
+
+.ladder-level-num {
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fff;
+}
+
+.ladder-row.is-done .ladder-level-num {
+  color: var(--ev-green);
+}
+
+.ladder-boxes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.q-box {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--text-secondary);
+}
+
+.q-box.is-done {
+  background: var(--ev-green);
+  border-color: #9effcc;
+  color: #022612;
+  box-shadow: 0 0 12px rgba(0, 230, 118, 0.45);
+}
+
+.q-box.is-current {
+  background: linear-gradient(135deg, #fff, #cbd8eb);
+  border-color: #fff;
+  color: #091224;
+  box-shadow: 0 0 16px rgba(255, 255, 255, 0.55);
+}
+
+.ladder-prize {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ladder-money {
+  font-family: var(--font-display);
+  font-size: 1.32rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--ev-gold);
+}
+
+.ladder-extra {
+  font-size: 0.78rem;
+  color: #b7e2ff;
+  font-weight: 600;
+}
+
+.ladder-penalty {
+  font-size: 0.72rem;
+  color: #ff9da3;
+}
+
+.secured-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 24px;
+  border-radius: var(--radius-pill);
+  background: rgba(0, 120, 62, 0.28);
+  border: 1px solid rgba(0, 230, 118, 0.48);
+  font-family: var(--font-heading);
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* =========================================================
+   SCREEN 3: QUESTION — Broadcast Card + SÍ / NO
+   ========================================================= */
+.question-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.question-frame {
+  position: relative;
+  width: 100%;
+  max-width: 980px;
+  padding: clamp(28px, 4.5vw, 52px) clamp(24px, 5vw, 56px);
+  border-radius: var(--radius-xl);
+  background:
+    linear-gradient(180deg, rgba(10, 16, 34, 0.92), rgba(5, 8, 18, 0.96)) padding-box,
+    linear-gradient(90deg, var(--ev-blue-bright), rgba(255, 255, 255, 0.35), var(--ev-red-bright)) border-box;
+  border: 2px solid transparent;
+  box-shadow:
+    0 28px 80px rgba(0, 0, 0, 0.8),
+    -18px 0 60px rgba(0, 153, 255, 0.16),
+    18px 0 60px rgba(229, 9, 20, 0.18);
+  backdrop-filter: blur(14px);
+}
+
+.spare-ribbon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 16px;
+  padding: 5px 14px;
+  border-radius: var(--radius-pill);
+  background: rgba(229, 9, 20, 0.28);
+  border: 1px solid var(--ev-red-bright);
+  color: #ffd1d4;
+  font-family: var(--font-heading);
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.question-number {
+  font-family: var(--font-heading);
+  font-size: 0.85rem;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ev-blue-bright);
+  margin-bottom: 14px;
+}
+
+.question-text {
+  font-family: var(--font-heading);
+  font-size: clamp(1.55rem, 3.5vw, 2.7rem);
+  font-weight: 800;
+  line-height: 1.24;
+  margin: 0;
+  color: #ffffff;
+  text-wrap: balance;
+}
+
+.answer-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(180px, 260px));
+  gap: 20px;
+  width: 100%;
+  justify-content: center;
+}
+
+.answer-btn {
+  min-height: 78px;
+  border-radius: var(--radius-lg);
+  border: 2px solid var(--border-strong);
+  background: rgba(9, 14, 28, 0.88);
+  font-family: var(--font-display);
+  font-size: 2.1rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #fff;
+  box-shadow: var(--shadow-card);
+  transition: transform var(--t-fast) var(--ease-broadcast), background-color var(--t-fast) ease, border-color var(--t-fast) ease;
+}
+
+.answer-btn--si:hover,
+.answer-btn--si.is-selected {
+  background: linear-gradient(135deg, rgba(0, 140, 255, 0.75), rgba(0, 62, 140, 0.92));
+  border-color: var(--ev-blue-bright);
+  transform: translateY(-3px);
+}
+
+.answer-btn--no:hover,
+.answer-btn--no.is-selected {
+  background: linear-gradient(135deg, rgba(229, 9, 20, 0.78), rgba(112, 6, 14, 0.94));
+  border-color: var(--ev-red-bright);
+  transform: translateY(-3px);
+}
+
+/* =========================================================
+   SCREEN 4: SUSPENSE — Locked Answer & Polygraph Pulse
+   ========================================================= */
+.suspense-label {
+  font-family: var(--font-heading);
+  font-size: clamp(1rem, 2vw, 1.35rem);
+  font-weight: 800;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.suspense-question {
+  font-family: var(--font-heading);
+  font-size: clamp(1.1rem, 2.2vw, 1.6rem);
+  font-weight: 600;
+  color: var(--text-secondary);
+  max-width: 820px;
+  margin: 0;
+}
+
+.suspense-answer-box {
+  padding: 22px 68px;
+  border-radius: var(--radius-xl);
+  background: rgba(8, 12, 24, 0.92);
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 0 60px rgba(0, 153, 255, 0.3), 0 0 60px rgba(229, 9, 20, 0.3);
+  font-family: var(--font-display);
+  font-size: clamp(3.2rem, 8vw, 6rem);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #fff;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tv-stage:not([data-calm="true"]) .suspense-answer-box {
+    animation: calm-pulse 1.15s ease-in-out infinite alternate;
+  }
+}
+
+/* Slow, safe gentle breathing pulse (well under 3Hz WCAG 2.3.1) */
+@keyframes calm-pulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.035); }
+}
+
+/* =========================================================
+   SCREEN 5 & 6: VERDICT (VERDAD / FALSA) & RED BUTTON
+   ========================================================= */
+.verdict-word {
+  font-family: var(--font-display);
+  font-size: clamp(4.2rem, 15vw, 10.5rem);
+  font-weight: 700;
+  line-height: 0.92;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin: 0;
+  user-select: none;
+}
+
+.verdict-word--true {
+  color: #e9fff4;
+  text-shadow:
+    0 0 32px rgba(0, 230, 118, 0.95),
+    0 0 85px rgba(0, 230, 118, 0.55),
+    0 12px 30px rgba(0, 0, 0, 0.65);
+}
+
+.verdict-word--false {
+  color: #ffecef;
+  text-shadow:
+    0 0 32px rgba(255, 30, 45, 0.95),
+    0 0 85px rgba(229, 9, 20, 0.6),
+    0 12px 30px rgba(0, 0, 0, 0.65);
+}
+
+.verdict-word--redbtn {
+  font-size: clamp(3rem, 9vw, 6.2rem);
+  color: #fff3f3;
+  text-shadow:
+    0 0 30px rgba(255, 30, 45, 0.95),
+    0 10px 28px rgba(0, 0, 0, 0.7);
+}
+
+.verdict-sub {
+  font-family: var(--font-heading);
+  font-size: clamp(1rem, 2.2vw, 1.4rem);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.92);
+  max-width: 760px;
+}
+
+.verdict-detail-card {
+  padding: 16px 28px;
+  border-radius: var(--radius-md);
+  background: rgba(5, 8, 18, 0.72);
+  border: 1px solid var(--border-strong);
+  backdrop-filter: blur(8px);
+}
+
+/* =========================================================
+   SCREEN 7: LEVEL COMPLETE — Me Planto vs Continuar
+   ========================================================= */
+.level-win-prize {
+  font-family: var(--font-display);
+  font-size: clamp(2.8rem, 7vw, 5.2rem);
+  font-weight: 700;
+  color: var(--ev-gold);
+  text-shadow: 0 0 34px rgba(255, 209, 102, 0.5);
+  margin: 0;
+}
+
+/* =========================================================
+   SCREEN 8: FINALE — Resumen completo
+   ========================================================= */
+.finale-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+  width: 100%;
+  max-width: 860px;
+}
+
+.summary-stat {
+  padding: 18px 20px;
+  border-radius: var(--radius-md);
+  background: rgba(7, 12, 26, 0.85);
+  border: 1px solid var(--border-subtle);
+}
+
+.summary-stat-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.summary-stat-val {
+  font-family: var(--font-display);
+  font-size: 1.8rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.history-list {
+  width: 100%;
+  max-width: 860px;
+  max-height: 280px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: rgba(4, 7, 16, 0.78);
+  border: 1px solid var(--border-subtle);
+  text-align: left;
+}
+
+.history-item {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 0.88rem;
+}
+
+.history-badge {
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-heading);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.history-badge--VERDAD { background: rgba(0, 230, 118, 0.22); color: var(--ev-green); border: 1px solid rgba(0, 230, 118, 0.45); }
+.history-badge--FALSA { background: rgba(255, 46, 61, 0.25); color: #ff8e96; border: 1px solid rgba(255, 46, 61, 0.5); }
+.history-badge--BOTON_ROJO { background: rgba(255, 166, 0, 0.2); color: #ffd166; border: 1px solid rgba(255, 209, 102, 0.45); }
+
+/* Responsive tweaks */
+@media (max-width: 720px) {
+  .ladder-row {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    text-align: left;
+  }
+  .ladder-prize {
+    text-align: left;
+  }
+  .answer-choices {
+    grid-template-columns: 1fr 1fr;
+  }
+  .tv-topbar {
+    padding: 12px 14px;
+  }
+  .history-item {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+}
