@@ -28,7 +28,7 @@ function uid(prefix = 'q') {
 export function createInitialState(presetId = 'clasico2025') {
   const p = clonePreset(presetId);
   return {
-    version: 1,
+    version: 2,
     updatedAt: Date.now(),
     presetId: p.id,
     contestant: 'Invitado Estrella',
@@ -188,6 +188,21 @@ export class Store {
       spareQuestions: Array.isArray(raw.spareQuestions) ? raw.spareQuestions : fallback.spareQuestions,
       answersHistory: Array.isArray(raw.answersHistory) ? raw.answersHistory : [],
     };
+    // Auto-migrate v1 saved states so existing browsers get auto-VERDAD sequence right away
+    if ((raw.version || 1) < 2) {
+      merged.questions = merged.questions.map((q) => ({
+        ...q,
+        truth: q.truth === 'manual' ? 'VERDAD' : q.truth,
+      }));
+      merged.spareQuestions = merged.spareQuestions.map((q) => ({
+        ...q,
+        truth: q.truth === 'manual' ? 'VERDAD' : q.truth,
+      }));
+      if (Number(merged.audio.suspenseBeforeVerdictSec) === 3) {
+        merged.audio.suspenseBeforeVerdictSec = 6.5;
+      }
+      merged.version = 2;
+    }
     if (!VALID_SCREENS.includes(merged.screen)) merged.screen = 'INTRO';
     return merged;
   }
@@ -333,13 +348,13 @@ export class Store {
       s.questions = data.questions.map((q) => ({
         id: q.id || uid('q'),
         text: String(q.text || '').trim(),
-        truth: ['SI', 'NO', 'manual'].includes(q.truth) ? q.truth : 'manual',
+        truth: ['VERDAD', 'SI', 'NO', 'manual'].includes(q.truth) ? q.truth : 'VERDAD',
       })).filter((q) => q.text.length > 0);
       s.spareQuestions = Array.isArray(data.spareQuestions)
         ? data.spareQuestions.map((q) => ({
             id: q.id || uid('sp'),
             text: String(q.text || '').trim(),
-            truth: ['SI', 'NO', 'manual'].includes(q.truth) ? q.truth : 'manual',
+            truth: ['VERDAD', 'SI', 'NO', 'manual'].includes(q.truth) ? q.truth : 'VERDAD',
           })).filter((q) => q.text.length > 0)
         : [];
       if (data.audio && typeof data.audio === 'object') {

@@ -181,11 +181,12 @@ class App {
 
     const s = this.store.state;
     const q = getCurrentQuestion(s);
-    if (s.audio.usePolygraphOnReveal && (q.truth === 'SI' || q.truth === 'NO')) {
-      const delayMs = Math.max(1200, (Number(s.audio.suspenseBeforeVerdictSec) || 4) * 1000);
+    if (s.audio.usePolygraphOnReveal && q.truth && q.truth !== 'manual') {
+      const delayMs = Math.max(1500, (Number(s.audio.suspenseBeforeVerdictSec) || 6.5) * 1000);
+      const verdict = q.truth === 'VERDAD' ? 'VERDAD' : (answer === q.truth ? 'VERDAD' : 'FALSA');
       this.suspenseTimer = setTimeout(() => {
         if (this.store.state.screen === 'SUSPENSE') {
-          this.revealVerdict(answer === q.truth ? 'VERDAD' : 'FALSA');
+          this.revealVerdict(verdict);
         }
       }, delayMs);
     }
@@ -735,8 +736,10 @@ class App {
     if (!s.showInScreenHostPanel) return;
 
     const q = getCurrentQuestion(s);
-    const truthLabel = q.truth === 'SI' ? 'Polígrafo secreto: VERDAD = SÍ'
-      : (q.truth === 'NO' ? 'Polígrafo secreto: VERDAD = NO' : 'Modo Manual (tú decides V / F)');
+    const truthLabel = q.truth === 'VERDAD'
+      ? 'Auto: siempre VERDAD (pulsa F en suspenso para forzar FALSA)'
+      : (q.truth === 'SI' ? 'Polígrafo secreto: VERDAD = SÍ'
+        : (q.truth === 'NO' ? 'Polígrafo secreto: VERDAD = NO' : 'Modo Manual (tú decides V / F)'));
 
     this.dockEl.replaceChildren(
       el('div', { class: 'host-dock-header' }, [
@@ -780,8 +783,10 @@ class App {
     const q = getCurrentQuestion(s);
     const info = getLevelInfoForQuestion(s, s.currentQuestionIndex);
     const redLeft = Math.max(0, s.redButtonsMax - s.redButtonsUsed);
-    const truthHint = q.truth === 'SI' ? 'POLÍGRAFO: VERDAD = SÍ'
-      : (q.truth === 'NO' ? 'POLÍGRAFO: VERDAD = NO' : 'POLÍGRAFO: MODO MANUAL');
+    const truthHint = q.truth === 'VERDAD'
+      ? 'AUTO: SIEMPRE VERDAD (pulsa F en suspenso para forzar FALSA)'
+      : (q.truth === 'SI' ? 'POLÍGRAFO: VERDAD = SÍ'
+        : (q.truth === 'NO' ? 'POLÍGRAFO: VERDAD = NO' : 'POLÍGRAFO: MODO MANUAL'));
 
     this.hostRoot.replaceChildren(
       el('div', { class: 'host-shell' }, [

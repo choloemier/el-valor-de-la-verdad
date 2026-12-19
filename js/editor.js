@@ -523,7 +523,7 @@ export class EditorDialog {
         text: '+ Agregar pregunta',
         onclick: () => {
           this.store.update((st) => {
-            st.questions.push({ id: uid('q'), text: '¿Nueva pregunta para el sillón rojo?', truth: 'manual' });
+            st.questions.push({ id: uid('q'), text: '¿Nueva pregunta para el sillón rojo?', truth: 'VERDAD' });
           });
           this.renderQuestionsTab();
         },
@@ -566,7 +566,7 @@ export class EditorDialog {
         text: '+ Agregar pregunta de repuesto',
         onclick: () => {
           this.store.update((st) => {
-            st.spareQuestions.push({ id: uid('sp'), text: '¿Pregunta de repuesto para el Botón Rojo?', truth: 'manual' });
+            st.spareQuestions.push({ id: uid('sp'), text: '¿Pregunta de repuesto para el Botón Rojo?', truth: 'VERDAD' });
           });
           this.renderQuestionsTab();
         },
@@ -581,11 +581,12 @@ export class EditorDialog {
       'aria-label': 'Respuesta del polígrafo',
       onchange: (e) => onChange(e.target.value),
     }, [
-      el('option', { value: 'manual', text: 'Manual (vivo)' }),
+      el('option', { value: 'VERDAD', text: 'Siempre VERDAD (auto)' }),
       el('option', { value: 'SI', text: 'Verdad = SÍ' }),
       el('option', { value: 'NO', text: 'Verdad = NO' }),
+      el('option', { value: 'manual', text: 'Manual (vivo)' }),
     ]);
-    sel.value = current || 'manual';
+    sel.value = current || 'VERDAD';
     return sel;
   }
 
@@ -597,11 +598,13 @@ export class EditorDialog {
       .map((line) => {
         const parts = line.split('|');
         const text = parts[0].trim();
-        let truth = 'manual';
+        let truth = 'VERDAD';
         if (parts[1]) {
           const flag = parts[1].trim().toUpperCase().replace('Í', 'I');
           if (flag === 'SI' || flag === 'S' || flag === 'TRUE') truth = 'SI';
           else if (flag === 'NO' || flag === 'N' || flag === 'FALSE') truth = 'NO';
+          else if (flag === 'MANUAL' || flag === 'M') truth = 'manual';
+          else if (flag === 'VERDAD' || flag === 'V') truth = 'VERDAD';
         }
         return { id: uid('q'), text, truth };
       })
