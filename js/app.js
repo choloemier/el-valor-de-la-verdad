@@ -31,6 +31,7 @@ class App {
     this.store = new Store();
     this.sound = new SoundEngine();
     this.sound.updateConfig(this.store.state.audio);
+    this.sound.onError = (msg) => this.showToast(msg);
     this.isHostMode = this.store.isHostMode;
     this.suspenseTimer = null;
     this.toastTimer = null;
@@ -558,6 +559,14 @@ class App {
       el('button', { type: 'button', class: 'btn-broadcast btn-broadcast--red', text: '▶ Comenzar Programa', onclick: () => this.startShow() }),
       el('div', { class: 'subtle-links' }, [
         el('button', { type: 'button', class: 'link-btn', text: '🎤 Probar nombre', onclick: () => this.announceContestant() }),
+        el('span', { text: '·' }),
+        el('button', {
+          type: 'button',
+          class: 'link-btn',
+          style: this.sound.hasFishConfigured() ? 'color:var(--ev-green);' : 'color:var(--ev-gold);',
+          text: this.sound.hasFishConfigured() ? '✓ Voz Fish Audio' : '🎙️ Voz Presentador (Fish Audio)',
+          onclick: () => this.editor.open('tab-audio'),
+        }),
         el('span', { text: '·' }),
         el('button', { type: 'button', class: 'link-btn', text: '⚙ Premios y preguntas', onclick: () => this.editor.open('tab-levels') }),
         el('span', { text: '·' }),

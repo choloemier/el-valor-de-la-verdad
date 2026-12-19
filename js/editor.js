@@ -7,7 +7,7 @@
  */
 import { PRESETS } from './presets.js';
 import { getLevelMap, uid } from './state.js';
-import { VOICE_LABELS } from './audio.js';
+import { VOICE_LABELS, DEFAULT_FISH_VOICE_ID } from './audio.js';
 
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -729,6 +729,129 @@ export class EditorDialog {
       ),
     ]);
 
+    const hasFish = this.sound.hasFishConfigured();
+    const hasMaleLocal = this.sound.hasMaleBrowserVoice();
+    const curVoiceId = s.audio.fishVoiceId || DEFAULT_FISH_VOICE_ID;
+    const isPresetNestor = curVoiceId === DEFAULT_FISH_VOICE_ID;
+
+    const statusBadge = el('span', {
+      class: `status-dot ${hasFish ? 'status-dot--ok' : 'status-dot--missing'}`,
+      text: hasFish ? '✓ Fish Audio Conectado (voz real de estudio)' : '⚠ Sin API Key — usando voz local del navegador',
+    });
+
+    const fishKeyInput = el('input', {
+      type: 'password',
+      id: 'ed-fish-key',
+      value: s.audio.fishApiKey || '',
+      placeholder: 'Pega aquí tu API Key de Fish Audio...',
+      autocomplete: 'off',
+      oninput: (e) => {
+        const val = e.target.value;
+        this.store.update((st) => { st.audio.fishApiKey = val; });
+        this.sound.updateConfig({ fishApiKey: val });
+        const ok = this.sound.hasFishConfigured();
+        statusBadge.className = `status-dot ${ok ? 'status-dot--ok' : 'status-dot--missing'}`;
+        statusBadge.textContent = ok
+          ? '✓ Fish Audio Conectado (voz real de estudio)'
+          : '⚠ Sin API Key — usando voz local del navegador';
+      },
+    });
+
+    const toggleKeyBtn = el('button', {
+      type: 'button',
+      class: 'h-btn',
+      text: '👁',
+      title: 'Mostrar/ocultar API Key',
+      'aria-pressed': 'false',
+      onclick: (e) => {
+        const show = fishKeyInput.type === 'password';
+        fishKeyInput.type = show ? 'text' : 'password';
+        e.currentTarget.setAttribute('aria-pressed', show ? 'true' : 'false');
+      },
+    });
+
+    const voiceIdInput = el('input', {
+      type: 'text',
+      id: 'ed-fish-vid',
+      value: curVoiceId,
+      placeholder: 'ID de voz en Fish Audio',
+      autocomplete: 'off',
+      oninput: (e) => {
+        const val = e.target.value;
+        this.store.update((st) => { st.audio.fishVoiceId = val; });
+        this.sound.updateConfig({ fishVoiceId: val });
+      },
+    });
+
+    const fishVoiceSelect = el('select', {
+      id: 'ed-fish-preset',
+      onchange: (e) => {
+        const val = e.target.value;
+        if (val === 'nestor') {
+          voiceIdInput.value = DEFAULT_FISH_VOICE_ID;
+          this.store.update((st) => { st.audio.fishVoiceId = DEFAULT_FISH_VOICE_ID; });
+          this.sound.updateConfig({ fishVoiceId: DEFAULT_FISH_VOICE_ID });
+        } else {
+          voiceIdInput.focus();
+        }
+      },
+    }, [
+      el('option', { value: 'nestor', text: 'Nestor G (Locutor TV — Recomendada)' }),
+      el('option', { value: 'custom', text: 'Voz personalizada (pegar Voice ID propio / clonado)' }),
+    ]);
+    fishVoiceSelect.value = isPresetNestor ? 'nestor' : 'custom';
+
+    const pregenStatus = el('span', {
+      style: 'font-size:0.8rem; color:var(--text-secondary);',
+      text: '',
+    });
+
+    const pregenBtn = el('button', {
+      type: 'button',
+      class: 'h-btn h-btn--gold',
+      text: '⚡ Pre-generar todas las preguntas en caché',
+      onclick: async () => {
+        if (!this.sound.hasFishConfigured()) {
+          this.onToast('Primero pega tu API Key de Fish Audio');
+          fishKeyInput.focus();
+          return;
+        }
+        const st = this.store.state;
+        const lines = [];
+        const name = (st.contestant || '').trim();
+        if (name) lines.push(`Esta noche, en el sillón rojo... ${name}.`);
+        st.questions.forEach((q, idx) => {
+          lines.push(this.sound.buildQuestionSpeech({
+            questionNum: idx + 1,
+            contestant: name,
+            questionText: q.text,
+            isFinal: idx === st.questions.length - 1,
+          }));
+        });
+        st.spareQuestions.forEach((sq) => {
+          lines.push(this.sound.buildQuestionSpeech({
+            isSpare: true,
+            contestant: name,
+            questionText: sq.text,
+          }));
+        });
+        pregenBtn.disabled = true;
+        pregenStatus.textContent = `Preparando 0 / ${lines.length}...`;
+        try {
+          const result = await this.sound.pregenerateLines(lines, ({ done, total, newlyGenerated }) => {
+            pregenStatus.textContent = `Cacheando ${done} / ${total} (${newlyGenerated} nuevas)...`;
+          });
+          pregenStatus.textContent = `✓ ${result.total} frases listas en caché local (0 ms al jugar).`;
+          this.onToast(`✓ ${result.total} frases listas con voz Fish Audio`);
+        } catch (err) {
+          pregenStatus.textContent = `Error: ${err.message}`;
+          this.onToast(`Error Fish Audio: ${err.message}`);
+        } finally {
+          pregenBtn.disabled = false;
+        }
+      },
+    });
+
     const voices = this.sound.getSpanishVoices();
     const voiceSelect = el('select', {
       id: 'ed-presenter-voice',
@@ -743,91 +866,107 @@ export class EditorDialog {
     voiceSelect.value = s.audio.presenterVoiceName || '';
 
     const fsPresenter = el('fieldset', { class: 'editor-fieldset' }, [
-      el('legend', { text: 'Voz del Presentador (Lee nombre y preguntas)' }),
+      el('legend', { text: 'Voz del Presentador (Fish Audio — Voz Real de TV)' }),
+      el('div', { style: 'display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;' }, [
+        statusBadge,
+        el('a', {
+          href: 'https://fish.audio/es/app/api-keys/',
+          target: '_blank',
+          rel: 'noopener noreferrer',
+          class: 'h-btn h-btn--blue',
+          style: 'text-decoration:none;',
+          text: 'Abrir Fish Audio API Keys ↗',
+        }),
+      ]),
+      !hasFish && !hasMaleLocal ? el('p', {
+        style: 'margin:0; font-size:0.8rem; color:#ffd166;',
+        text: 'Tu navegador/Windows no trae una voz masculina en español instalada (solo femenina local). Pega tu API Key de Fish Audio abajo para usar la voz real de presentador (se guarda solo en tu navegador y cada frase queda en caché).',
+      }) : null,
       el('div', { class: 'field' }, [
-        el('label', { for: 'ed-presenter-voice', text: 'Voz instalada en este dispositivo' }),
-        voiceSelect,
+        el('label', { for: 'ed-fish-key', text: 'Fish Audio API Key (se guarda solo en tu navegador)' }),
+        el('div', { style: 'display:flex; gap:8px;' }, [
+          fishKeyInput,
+          toggleKeyBtn,
+        ]),
       ]),
       el('div', { class: 'field-row' }, [
-        el('div', { class: 'range-row', style: 'grid-template-columns:100px 1fr 48px;' }, [
-          el('label', { for: 'ed-pitch', text: 'Tono grave' }),
-          el('input', {
-            type: 'range',
-            id: 'ed-pitch',
-            min: '0.55',
-            max: '1.15',
-            step: '0.02',
-            value: String(s.audio.presenterPitch ?? 0.82),
-            oninput: (e) => {
-              const v = Number(e.target.value);
-              e.target.nextSibling.textContent = v.toFixed(2);
-              this.store.update((st) => { st.audio.presenterPitch = v; });
-              this.sound.updateConfig({ presenterPitch: v });
-            },
-          }),
-          el('span', { text: Number(s.audio.presenterPitch ?? 0.82).toFixed(2) }),
+        el('div', { class: 'field' }, [
+          el('label', { for: 'ed-fish-preset', text: 'Modelo de voz de presentador' }),
+          fishVoiceSelect,
         ]),
-        el('div', { class: 'range-row', style: 'grid-template-columns:100px 1fr 48px;' }, [
-          el('label', { for: 'ed-rate', text: 'Velocidad' }),
-          el('input', {
-            type: 'range',
-            id: 'ed-rate',
-            min: '0.7',
-            max: '1.15',
-            step: '0.02',
-            value: String(s.audio.presenterRate ?? 0.9),
-            oninput: (e) => {
-              const v = Number(e.target.value);
-              e.target.nextSibling.textContent = v.toFixed(2);
-              this.store.update((st) => { st.audio.presenterRate = v; });
-              this.sound.updateConfig({ presenterRate: v });
-            },
-          }),
-          el('span', { text: Number(s.audio.presenterRate ?? 0.9).toFixed(2) }),
+        el('div', { class: 'field' }, [
+          el('label', { for: 'ed-fish-vid', text: 'Voice ID (Nestor G o tu clon)' }),
+          voiceIdInput,
         ]),
       ]),
-      el('div', { style: 'display:flex; gap:8px; flex-wrap:wrap;' }, [
+      el('div', { style: 'display:flex; gap:8px; flex-wrap:wrap; align-items:center;' }, [
         el('button', {
           type: 'button',
-          class: 'h-btn h-btn--blue',
-          text: '🎤 Probar nombre y pregunta',
+          class: 'h-btn h-btn--green',
+          text: '🎤 Probar voz con nombre y pregunta',
           onclick: () => {
             const name = (this.store.state.contestant || 'Invitado Estrella').trim();
             const q = this.store.state.questions[0]?.text || '¿Has dicho toda la verdad?';
             this.sound.speakPresenter(`Esta noche, en el sillón rojo... ${name}. Pregunta número 1. ${q}`);
           },
         }),
+        pregenBtn,
+        el('button', {
+          type: 'button',
+          class: 'h-btn',
+          text: '🗑 Limpiar caché TTS',
+          onclick: async () => {
+            await this.sound.clearTtsCache();
+            pregenStatus.textContent = 'Caché local limpia.';
+            this.onToast('Caché de voz local limpiada');
+          },
+        }),
       ]),
-      el('details', { style: 'margin-top:4px; font-size:0.84rem; color:var(--text-secondary);' }, [
-        el('summary', { style: 'cursor:pointer; font-weight:700;', text: 'Opcional: Conectar tu Fish Audio API Key (para voz de estudio clonada en vivo)' }),
-        el('div', { class: 'field-row', style: 'margin-top:10px;' }, [
+      pregenStatus,
+      el('details', { style: 'margin-top:6px; font-size:0.84rem; color:var(--text-secondary);' }, [
+        el('summary', { style: 'cursor:pointer; font-weight:700;', text: 'Respaldo offline: voz local del navegador (si no hay API Key)' }),
+        el('div', { style: 'display:flex; flex-direction:column; gap:10px; margin-top:10px;' }, [
           el('div', { class: 'field' }, [
-            el('label', { for: 'ed-fish-key', text: 'Fish Audio API Key (solo local)' }),
-            el('input', {
-              type: 'text',
-              id: 'ed-fish-key',
-              value: s.audio.fishApiKey || '',
-              placeholder: 'sk-...',
-              autocomplete: 'off',
-              oninput: (e) => {
-                this.store.update((st) => { st.audio.fishApiKey = e.target.value; });
-                this.sound.updateConfig({ fishApiKey: e.target.value });
-              },
-            }),
+            el('label', { for: 'ed-presenter-voice', text: 'Voz instalada en este dispositivo' }),
+            voiceSelect,
           ]),
-          el('div', { class: 'field' }, [
-            el('label', { for: 'ed-fish-vid', text: 'Voice ID (referencia)' }),
-            el('input', {
-              type: 'text',
-              id: 'ed-fish-vid',
-              value: s.audio.fishVoiceId || '',
-              placeholder: 'ID de voz en Fish Audio',
-              autocomplete: 'off',
-              oninput: (e) => {
-                this.store.update((st) => { st.audio.fishVoiceId = e.target.value; });
-                this.sound.updateConfig({ fishVoiceId: e.target.value });
-              },
-            }),
+          el('div', { class: 'field-row' }, [
+            el('div', { class: 'range-row', style: 'grid-template-columns:100px 1fr 48px;' }, [
+              el('label', { for: 'ed-pitch', text: 'Tono grave' }),
+              el('input', {
+                type: 'range',
+                id: 'ed-pitch',
+                min: '0.55',
+                max: '1.15',
+                step: '0.02',
+                value: String(s.audio.presenterPitch ?? 0.82),
+                oninput: (e) => {
+                  const v = Number(e.target.value);
+                  e.target.nextSibling.textContent = v.toFixed(2);
+                  this.store.update((st) => { st.audio.presenterPitch = v; });
+                  this.sound.updateConfig({ presenterPitch: v });
+                },
+              }),
+              el('span', { text: Number(s.audio.presenterPitch ?? 0.82).toFixed(2) }),
+            ]),
+            el('div', { class: 'range-row', style: 'grid-template-columns:100px 1fr 48px;' }, [
+              el('label', { for: 'ed-rate', text: 'Velocidad' }),
+              el('input', {
+                type: 'range',
+                id: 'ed-rate',
+                min: '0.7',
+                max: '1.15',
+                step: '0.02',
+                value: String(s.audio.presenterRate ?? 0.9),
+                oninput: (e) => {
+                  const v = Number(e.target.value);
+                  e.target.nextSibling.textContent = v.toFixed(2);
+                  this.store.update((st) => { st.audio.presenterRate = v; });
+                  this.sound.updateConfig({ presenterRate: v });
+                },
+              }),
+              el('span', { text: Number(s.audio.presenterRate ?? 0.9).toFixed(2) }),
+            ]),
           ]),
         ]),
       ]),

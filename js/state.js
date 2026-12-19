@@ -28,7 +28,7 @@ function uid(prefix = 'q') {
 export function createInitialState(presetId = 'clasico2025') {
   const p = clonePreset(presetId);
   return {
-    version: 3,
+    version: 4,
     updatedAt: Date.now(),
     presetId: p.id,
     contestant: 'Invitado Estrella',
@@ -213,7 +213,15 @@ export class Store {
         ...q,
         truth: (q.truth === 'SI' || q.truth === 'NO') ? 'VERDAD' : (q.truth || 'VERDAD'),
       }));
-      merged.version = 3;
+    }
+    if ((raw.version || 1) < 4) {
+      if (!merged.audio.fishVoiceId) {
+        merged.audio.fishVoiceId = 'def180b161a3498db94025d5124fcb2a';
+      }
+      if (!merged.audio.fishModel) {
+        merged.audio.fishModel = 's2-pro';
+      }
+      merged.version = 4;
     }
     if (!VALID_SCREENS.includes(merged.screen)) merged.screen = 'INTRO';
     return merged;

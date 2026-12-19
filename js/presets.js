@@ -15,7 +15,8 @@ export const DEFAULT_AUDIO_CONFIG = {
   presenterPitch: 0.82,
   presenterRate: 0.90,
   fishApiKey: '',
-  fishVoiceId: '',
+  fishVoiceId: 'def180b161a3498db94025d5124fcb2a', // Nestor G (Locutor TV)
+  fishModel: 's2-pro',
   suspenseAutoRevealSec: 0,
   suspenseBeforeVerdictSec: 6.5, // "La respuesta es..." (~3s) + latido de suspenso (~3.5s) antes de revelar
   usePolygraphOnReveal: true,

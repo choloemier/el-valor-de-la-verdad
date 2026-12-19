@@ -37,6 +37,74 @@ export const VOICE_LABELS = {
   applause: 'Aplausos del Estudio',
 };
 
+export const DEFAULT_FISH_VOICE_ID = 'def180b161a3498db94025d5124fcb2a'; // Nestor G (Locutor TV)
+const TTS_DB_NAME = 'evdlv_tts_cache_v1';
+const TTS_STORE_NAME = 'clips';
+
+function openTtsDb() {
+  return new Promise((resolve) => {
+    if (!('indexedDB' in window)) return resolve(null);
+    try {
+      const req = indexedDB.open(TTS_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(TTS_STORE_NAME)) {
+          db.createObjectStore(TTS_STORE_NAME);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function idbGet(key) {
+  const db = await openTtsDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(TTS_STORE_NAME, 'readonly');
+      const req = tx.objectStore(TTS_STORE_NAME).get(key);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function idbPut(key, arrayBuf) {
+  const db = await openTtsDb();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(TTS_STORE_NAME, 'readwrite');
+      tx.objectStore(TTS_STORE_NAME).put(arrayBuf, key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+async function idbClear() {
+  const db = await openTtsDb();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(TTS_STORE_NAME, 'readwrite');
+      tx.objectStore(TTS_STORE_NAME).clear();
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
 export class SoundEngine {
   constructor() {
     this.ctx = null;
@@ -55,8 +123,11 @@ export class SoundEngine {
     this.bedToken = 0;
     this.suspenseFollowTimer = null;
     this.ttsAudioEl = null;
+    this.ttsBufferSource = null;
+    this.ttsMemCache = new Map(); // cacheKey -> AudioBuffer
     this.ttsTimer = null;
     this.isDucking = false;
+    this.onError = null;
     this.readyListeners = new Set();
     this.config = {
       musicVolume: 0.72,
@@ -69,7 +140,8 @@ export class SoundEngine {
       presenterPitch: 0.82,
       presenterRate: 0.90,
       fishApiKey: '',
-      fishVoiceId: '',
+      fishVoiceId: DEFAULT_FISH_VOICE_ID,
+      fishModel: 's2-pro',
     };
     // Prefetch all original MP3 bytes immediately (doesn't require user gesture!)
     this.prefetchAllBytes();
@@ -469,49 +541,135 @@ export class SoundEngine {
     );
   }
 
+  hasFishConfigured() {
+    return !!(this.config.fishApiKey && this.config.fishApiKey.trim() && (this.config.fishVoiceId || DEFAULT_FISH_VOICE_ID).trim());
+  }
+
+  hasMaleBrowserVoice() {
+    const maleHint = /(raul|jorge|alonso|emilio|pablo|diego|carlos|antonio|juan|dario|gerardo|andres|tomas|mateo|fernando|rodrigo|miguel|alvaro|enrique|male|hombre)/i;
+    return this.getSpanishVoices().some((v) => maleHint.test(v.name));
+  }
+
+  async fetchFishAudioMP3(text) {
+    const apiKey = (this.config.fishApiKey || '').trim();
+    const voiceId = (this.config.fishVoiceId || DEFAULT_FISH_VOICE_ID).trim();
+    const clean = String(text || '').trim();
+    const cacheKey = `${voiceId}::${clean}`;
+
+    // 1. Check RAM cache
+    if (this.ttsMemCache.has(cacheKey)) {
+      return { buffer: this.ttsMemCache.get(cacheKey), cached: true };
+    }
+
+    // 2. Check persistent IndexedDB cache
+    this.ensureContext();
+    const savedBytes = await idbGet(cacheKey);
+    if (savedBytes) {
+      const buf = await this.ctx.decodeAudioData(savedBytes.slice(0));
+      this.ttsMemCache.set(cacheKey, buf);
+      return { buffer: buf, cached: true };
+    }
+
+    // 3. Call Fish Audio REST API directly (CORS verified)
+    const primaryModel = (this.config.fishModel || 's2-pro').trim();
+    const modelsToTry = primaryModel === 's1' ? ['s1'] : [primaryModel, 's1'];
+    let lastErr = null;
+
+    for (const model of modelsToTry) {
+      const ctrl = new AbortController();
+      const tId = setTimeout(() => ctrl.abort(), 12000);
+      try {
+        const res = await fetch('https://api.fish.audio/v1/tts', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+            model,
+          },
+          body: JSON.stringify({
+            text: clean,
+            reference_id: voiceId,
+            format: 'mp3',
+          }),
+          signal: ctrl.signal,
+        });
+        clearTimeout(tId);
+        if (res.status === 400 || res.status === 422) {
+          lastErr = new Error(`Modelo ${model} rechazado (HTTP ${res.status})`);
+          continue;
+        }
+        if (res.status === 401 || res.status === 403) {
+          throw new Error('API Key de Fish Audio inválida o sin permisos.');
+        }
+        if (res.status === 402) {
+          throw new Error('Tu cuenta de Fish Audio no tiene créditos suficientes.');
+        }
+        if (!res.ok) {
+          throw new Error(`Fish Audio respondió HTTP ${res.status}.`);
+        }
+        const rawBytes = await res.arrayBuffer();
+        await idbPut(cacheKey, rawBytes.slice(0));
+        const decoded = await this.ctx.decodeAudioData(rawBytes.slice(0));
+        this.ttsMemCache.set(cacheKey, decoded);
+        return { buffer: decoded, cached: false };
+      } catch (err) {
+        clearTimeout(tId);
+        lastErr = err;
+        if (err.message && /inválida|créditos/i.test(err.message)) throw err;
+      }
+    }
+    throw lastErr || new Error('No se pudo conectar con Fish Audio.');
+  }
+
+  async pregenerateLines(lines, onProgress = null) {
+    if (!this.hasFishConfigured()) {
+      throw new Error('Primero pega tu API Key de Fish Audio.');
+    }
+    this.ensureContext();
+    const unique = [...new Set(lines.map((l) => String(l || '').trim()).filter(Boolean))];
+    let done = 0;
+    let newlyGenerated = 0;
+    for (const line of unique) {
+      const res = await this.fetchFishAudioMP3(line);
+      done += 1;
+      if (!res.cached) newlyGenerated += 1;
+      onProgress?.({ done, total: unique.length, newlyGenerated, line });
+    }
+    return { total: unique.length, newlyGenerated };
+  }
+
+  async clearTtsCache() {
+    this.ttsMemCache.clear();
+    return idbClear();
+  }
+
   async speakPresenter(text, { onEnd = null } = {}) {
     const clean = String(text || '').trim();
     if (!clean || this.config.muted) return;
     this.stopTTS();
     this.duckMusic(0.22);
 
-    // Optional direct Fish Audio API (only if user configured their own key + voice ID locally)
-    if (this.config.fishApiKey && this.config.fishVoiceId) {
+    if (this.hasFishConfigured()) {
       try {
-        const ctrl = new AbortController();
-        const tId = setTimeout(() => ctrl.abort(), 7000);
-        const res = await fetch('https://api.fish.audio/v1/tts', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${this.config.fishApiKey.trim()}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            text: clean,
-            reference_id: this.config.fishVoiceId.trim(),
-            format: 'mp3',
-          }),
-          signal: ctrl.signal,
-        });
-        clearTimeout(tId);
-        if (!res.ok) throw new Error(`Fish HTTP ${res.status}`);
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        const audio = new Audio(url);
-        audio.volume = Math.max(0, Math.min(1, this.config.voiceVolume));
-        this.ttsAudioEl = audio;
-        const done = () => {
-          URL.revokeObjectURL(url);
-          if (this.ttsAudioEl === audio) this.ttsAudioEl = null;
+        const { buffer } = await this.fetchFishAudioMP3(clean);
+        this.ensureContext();
+        if (this.ctx.state === 'suspended') {
+          await this.ctx.resume().catch(() => {});
+        }
+        const src = this.ctx.createBufferSource();
+        src.buffer = buffer;
+        src.connect(this.buses.voice || this.masterGain);
+        this.ttsBufferSource = src;
+        src.onended = () => {
+          if (this.ttsBufferSource === src) this.ttsBufferSource = null;
           this.restoreMusic();
           onEnd?.();
         };
-        audio.onended = done;
-        audio.onerror = done;
-        await audio.play();
+        src.start(this.ctx.currentTime);
         return;
       } catch (err) {
-        console.warn('[Presenter TTS] Fish Audio API fallback to browser voice:', err);
+        console.warn('[Presenter TTS] Fish Audio error:', err);
+        this.onError?.(`Fish Audio: ${err.message || 'error de conexión'} (usando voz local)`);
       }
     }
 
@@ -552,6 +710,14 @@ export class SoundEngine {
 
   stopTTS() {
     clearTimeout(this.ttsTimer);
+    if (this.ttsBufferSource) {
+      try {
+        this.ttsBufferSource.stop();
+      } catch {
+        // ignore
+      }
+      this.ttsBufferSource = null;
+    }
     if (this.ttsAudioEl) {
       try {
         this.ttsAudioEl.pause();
