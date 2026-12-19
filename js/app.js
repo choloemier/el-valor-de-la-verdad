@@ -1,8 +1,8 @@
 /**
- * Orquestador principal de El Valor de la Verdad
- * Soporta dos modos en la misma app:
- * - Pantalla TV (default): escenario broadcast idéntico al programa + panel discreto (H)
+ * Orquestador principal de El Valor de la Verdad — Edición Broadcast TV Real
+ * - Pantalla TV (default): estudio broadcast limpio + Botón Rojo 3D + panel discreto (H)
  * - Consola de Producción (?mode=host): ventana separada sincronizada en tiempo real
+ * - Audio: 100% pistas y voces ORIGINALES con precarga RAM y cero fallos
  */
 import { Store, getLevelMap, getLevelInfoForQuestion, getCurrentQuestion, formatPrize, getSecuredPrize, getTotalQuestions } from './state.js';
 import { SoundEngine } from './audio.js';
@@ -35,7 +35,7 @@ class App {
     this.suspenseTimer = null;
     this.toastTimer = null;
     this.polygraph = null;
-    this.audioUnlocked = false;
+    this.cleanMode = false;
     this.editor = new EditorDialog(this.store, this.sound, (msg) => this.showToast(msg));
 
     this.tvRoot = document.getElementById('tv-stage');
@@ -52,6 +52,8 @@ class App {
       this.tvRoot.hidden = false;
       this.hostRoot.hidden = true;
       this.polygraph = new PolygraphCanvas(document.getElementById('polygraph-canvas'));
+      this.sound.onStatusChange((prog) => this.updateAudioBadge(prog));
+      this.updateAudioBadge(this.sound.getReadyProgress());
     }
 
     this.bindGlobalEvents();
@@ -61,11 +63,23 @@ class App {
   }
 
   unlockAudio() {
-    if (!this.audioUnlocked) {
-      this.audioUnlocked = true;
-      this.sound.preloadAll();
+    this.sound.ensureContext();
+    this.sound.preloadAll();
+  }
+
+  updateAudioBadge(prog) {
+    const dot = document.getElementById('audio-ready-dot');
+    const txt = document.getElementById('audio-ready-text');
+    if (!dot || !txt) return;
+    if (prog.done) {
+      dot.classList.add('is-ready');
+      txt.textContent = `${prog.ready}/${prog.total}`;
+    } else if (prog.ready > 0) {
+      dot.classList.remove('is-ready');
+      txt.textContent = `${prog.ready}/${prog.total}`;
     } else {
-      this.sound.ensureContext();
+      dot.classList.remove('is-ready');
+      txt.textContent = 'Audio';
     }
   }
 
@@ -75,18 +89,16 @@ class App {
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => {
       this.toastEl.hidden = true;
-    }, 2800);
+    }, 2600);
   }
 
   handleStoreEvent(state, kind, payload) {
     this.sound.updateConfig(state.audio);
     if (kind === 'audio' && payload && !this.isHostMode) {
-      this.unlockAudio();
       this.sound.playCue(payload.cue, payload.opts || {});
       return;
     }
     if (kind === 'sync' && payload && !this.isHostMode) {
-      this.unlockAudio();
       this.sound.playCue(payload.cue, payload.opts || {});
     }
     this.render(kind === 'update' || kind === 'sync');
@@ -95,7 +107,6 @@ class App {
 
   emitAudio(cue, opts = {}) {
     if (this.isHostMode) {
-      // Send cue to the TV tab; host tab stays quiet so audio doesn't double
       this.store.triggerAudioCue({ cue, opts });
     } else {
       this.unlockAudio();
@@ -121,14 +132,14 @@ class App {
     this.polygraph.setMode(map[s.screen] || 'idle');
   }
 
-  // ---- SHOW ACTIONS (used by TV buttons, Dock, Host Console & Keyboard) ----
+  // ---- SHOW ACTIONS ----
   startShow() {
     this.unlockAudio();
-    this.emitAudio('INTRO');
     this.store.update((s) => {
       s.screen = 'LADDER';
       s.statusMessage = '';
-    });
+    }, { audioCue: { cue: 'INTRO', opts: {} } });
+    if (!this.isHostMode) this.sound.playCue('INTRO');
   }
 
   showLadder() {
@@ -141,10 +152,11 @@ class App {
     const info = getLevelInfoForQuestion(s, s.currentQuestionIndex);
     const q = getCurrentQuestion(s);
     const cueOpts = {
-      bedTier: info?.level?.bedTier || 1,
+      bedTier: info?.level?.bedTier || Math.min(6, (info?.levelIndex || 0) + 1),
       isFinal: !!info?.isFinalQuestion && !s.isUsingSpare,
       questionText: q.text,
     };
+    this.unlockAudio();
     this.store.update((st) => {
       st.screen = 'QUESTION';
       st.activeAnswer = null;
@@ -162,14 +174,15 @@ class App {
     }, { audioCue: { cue: 'SUSPENSE', opts: {} } });
     if (!this.isHostMode) {
       this.sound.playCue('ANSWER_LOCK');
-      this.sound.playCue('SUSPENSE');
+      setTimeout(() => {
+        if (this.store.state.screen === 'SUSPENSE') this.sound.playCue('SUSPENSE');
+      }, 280);
     }
 
-    // If polygraph truth is preloaded and auto-reveal enabled, reveal after dramatic pause
     const s = this.store.state;
     const q = getCurrentQuestion(s);
     if (s.audio.usePolygraphOnReveal && (q.truth === 'SI' || q.truth === 'NO')) {
-      const delayMs = Math.max(800, (Number(s.audio.suspenseBeforeVerdictSec) || 3) * 1000);
+      const delayMs = Math.max(1200, (Number(s.audio.suspenseBeforeVerdictSec) || 4) * 1000);
       this.suspenseTimer = setTimeout(() => {
         if (this.store.state.screen === 'SUSPENSE') {
           this.revealVerdict(answer === q.truth ? 'VERDAD' : 'FALSA');
@@ -180,12 +193,15 @@ class App {
 
   revealVerdict(verdict) {
     clearTimeout(this.suspenseTimer);
+    this.unlockAudio();
     const s = this.store.state;
     const q = getCurrentQuestion(s);
     const info = getLevelInfoForQuestion(s, s.currentQuestionIndex);
     const levelName = info?.level?.name || 'Nivel';
+    const isFinal = !!info?.isFinalQuestion && !s.isUsingSpare;
 
     if (verdict === 'VERDAD') {
+      const opts = { isFinal };
       this.store.update((st) => {
         st.screen = 'VERDICT_TRUE';
         st.answersHistory.push({
@@ -195,8 +211,8 @@ class App {
           levelName,
           isSpare: st.isUsingSpare,
         });
-      }, { audioCue: { cue: 'VERDAD', opts: {} } });
-      if (!this.isHostMode) this.sound.playCue('VERDAD');
+      }, { audioCue: { cue: 'VERDAD', opts } });
+      if (!this.isHostMode) this.sound.playCue('VERDAD', opts);
     } else {
       const penalty = info?.level?.penalty || '';
       this.store.update((st) => {
@@ -219,6 +235,7 @@ class App {
 
   pressRedButton() {
     clearTimeout(this.suspenseTimer);
+    this.unlockAudio();
     const s = this.store.state;
     if (s.redButtonsUsed >= s.redButtonsMax) {
       this.showToast('Ya no quedan usos del Botón Rojo');
@@ -253,10 +270,11 @@ class App {
     const s = this.store.state;
     const info = getLevelInfoForQuestion(s, s.currentQuestionIndex);
     const cueOpts = {
-      bedTier: info?.level?.bedTier || 1,
+      bedTier: info?.level?.bedTier || Math.min(6, (info?.levelIndex || 0) + 1),
       isFinal: false,
       questionText: s.activeSpareQuestion?.text || '',
     };
+    this.unlockAudio();
     this.store.update((st) => {
       st.isUsingSpare = true;
       st.activeAnswer = null;
@@ -332,9 +350,7 @@ class App {
   }
 
   showFinaleAfterFalse() {
-    this.store.update((st) => {
-      st.screen = 'FINALE';
-    });
+    this.store.update((st) => { st.screen = 'FINALE'; });
   }
 
   toggleMute() {
@@ -344,8 +360,10 @@ class App {
     this.showToast(next ? 'Audio silenciado' : 'Audio activado');
   }
 
-  toggleCalmMotion() {
-    this.store.update((s) => { s.calmMotion = !s.calmMotion; });
+  toggleCleanMode() {
+    this.cleanMode = !this.cleanMode;
+    this.tvRoot?.setAttribute('data-clean', this.cleanMode ? 'true' : 'false');
+    this.showToast(this.cleanMode ? 'Modo TV limpio activo (T para mostrar controles)' : 'Controles visibles');
   }
 
   toggleDock() {
@@ -406,6 +424,8 @@ class App {
         this.emitAudio('APPLAUSE');
       } else if (key === 'm') {
         this.toggleMute();
+      } else if (key === 't' && !this.isHostMode) {
+        this.toggleCleanMode();
       } else if (key === 'h' && !this.isHostMode) {
         this.toggleDock();
       } else if (key === 'e') {
@@ -414,7 +434,7 @@ class App {
     });
   }
 
-  // ---- RENDER WITH VIEW TRANSITIONS ----
+  // ---- RENDER ----
   render(useTransition = false) {
     if (this.isHostMode) {
       this.renderHostConsole();
@@ -424,7 +444,8 @@ class App {
     const doUpdate = () => {
       this.tvRoot.setAttribute('data-screen', this.store.state.screen);
       this.tvRoot.setAttribute('data-calm', this.store.state.calmMotion ? 'true' : 'false');
-      this.renderTopBar();
+      this.tvRoot.setAttribute('data-clean', this.cleanMode ? 'true' : 'false');
+      this.updateCornerControls();
       this.renderTVScreen();
       this.renderFloatingDock();
     };
@@ -448,30 +469,17 @@ class App {
     }
   }
 
-  renderTopBar() {
+  updateCornerControls() {
     const s = this.store.state;
-    const info = getLevelInfoForQuestion(s, s.currentQuestionIndex);
-    const total = getTotalQuestions(s);
-    const redLeft = Math.max(0, s.redButtonsMax - s.redButtonsUsed);
-
-    const badges = document.getElementById('tv-badges');
-    badges.replaceChildren(
-      el('span', { class: 'tv-pill tv-pill--blue', text: info?.level?.name || 'Nivel 1' }),
-      el('span', { class: 'tv-pill', text: `Pregunta ${Math.min(s.currentQuestionIndex + 1, total)} / ${total}` }),
-      el('span', { class: 'tv-pill tv-pill--gold', text: formatPrize(info?.level) }),
-      el('span', { class: 'tv-pill tv-pill--red', text: `Botón Rojo: ${redLeft}` })
-    );
-
     const muteBtn = document.getElementById('btn-mute');
-    muteBtn.textContent = s.audio.muted ? '🔇 Silencio' : '🔊 Audio';
-    muteBtn.setAttribute('aria-pressed', s.audio.muted ? 'true' : 'false');
-
-    const calmBtn = document.getElementById('btn-calm');
-    calmBtn.textContent = s.calmMotion ? '▶ Animar' : '⏸ Calma';
-    calmBtn.setAttribute('aria-pressed', s.calmMotion ? 'true' : 'false');
-
+    if (muteBtn) {
+      muteBtn.textContent = s.audio.muted ? '🔇' : '🔊';
+      muteBtn.setAttribute('aria-pressed', s.audio.muted ? 'true' : 'false');
+    }
     const dockBtn = document.getElementById('btn-dock');
-    dockBtn.setAttribute('aria-pressed', s.showInScreenHostPanel ? 'true' : 'false');
+    if (dockBtn) {
+      dockBtn.setAttribute('aria-pressed', s.showInScreenHostPanel ? 'true' : 'false');
+    }
   }
 
   renderTVScreen() {
@@ -495,25 +503,29 @@ class App {
   buildIntroScreen(s) {
     const topPrize = s.levels[s.levels.length - 1];
     return el('section', { class: 'screen', tabindex: '-1', 'aria-label': 'Inicio del programa' }, [
-      el('div', { class: 'emblem-wrap' }, [
+      el('div', { class: 'emblem-stage' }, [
+        el('div', { class: 'emblem-outer-halo' }),
         el('div', { class: 'emblem-ring' }),
-        el('div', { class: 'emblem-ring-inner' }),
-        el('div', { class: 'emblem-text' }, [
+        el('div', { class: 'emblem-dial' }),
+        el('div', { class: 'emblem-stack' }, [
           el('span', { class: 'emblem-el', text: 'EL' }),
           el('span', { class: 'emblem-valor', text: 'VALOR' }),
           el('span', { class: 'emblem-dela', text: 'DE LA' }),
           el('span', { class: 'emblem-verdad', text: 'VERDAD' }),
         ]),
       ]),
-      el('div', { class: 'sillon-plate' }, [
-        el('span', { class: 'sillon-label', text: 'En el sillón rojo' }),
-        el('span', { class: 'sillon-name', text: s.contestant || 'Invitado Estrella' }),
-        el('span', { class: 'sillon-sub', text: `Premio mayor: ${formatPrize(topPrize)} · ${getTotalQuestions(s)} preguntas` }),
+      el('div', { class: 'lower-third-plate' }, [
+        el('span', { class: 'lower-third-eyebrow', text: 'En el sillón rojo' }),
+        el('span', { class: 'lower-third-name', text: s.contestant || 'Invitado Estrella' }),
+        el('span', { class: 'lower-third-prize', text: `Premio mayor: ${formatPrize(topPrize)} · ${getTotalQuestions(s)} preguntas` }),
       ]),
-      el('div', { class: 'cta-row' }, [
-        el('button', { type: 'button', class: 'btn-tv btn-tv--primary', text: '▶ Iniciar Show', onclick: () => this.startShow() }),
-        el('button', { type: 'button', class: 'btn-tv btn-tv--blue', text: '⚙ Premios y Preguntas', onclick: () => this.editor.open('tab-levels') }),
-        el('button', { type: 'button', class: 'btn-tv btn-tv--ghost', text: '📺 Abrir Consola Producción', onclick: () => this.openHostWindow() }),
+      el('button', { type: 'button', class: 'btn-broadcast btn-broadcast--red', text: '▶ Comenzar Programa', onclick: () => this.startShow() }),
+      el('div', { class: 'subtle-links' }, [
+        el('button', { type: 'button', class: 'link-btn', text: '⚙ Premios y preguntas', onclick: () => this.editor.open('tab-levels') }),
+        el('span', { text: '·' }),
+        el('button', { type: 'button', class: 'link-btn', text: '📺 Consola producción', onclick: () => this.openHostWindow() }),
+        el('span', { text: '·' }),
+        el('button', { type: 'button', class: 'link-btn', text: '🎛 Panel conductor (H)', onclick: () => this.toggleDock() }),
       ]),
     ]);
   }
@@ -521,21 +533,22 @@ class App {
   buildLadderScreen(s) {
     const map = getLevelMap(s);
     const secured = getSecuredPrize(s);
-    const rows = map.map((entry) => {
+    const rows = map.map((entry, idx) => {
       const isDone = entry.levelIndex <= s.highestCompletedLevelIndex;
       const isActive = !isDone && s.currentQuestionIndex >= entry.start && s.currentQuestionIndex <= entry.end;
-      const boxes = [];
+      const isTop = idx === map.length - 1;
+      const pips = [];
       for (let i = 0; i < entry.count; i++) {
         const qGlobal = entry.start + i;
-        let cls = 'q-box';
+        let cls = 'q-pip';
         if (qGlobal < s.currentQuestionIndex || isDone) cls += ' is-done';
         else if (qGlobal === s.currentQuestionIndex) cls += ' is-current';
-        boxes.push(el('span', { class: cls, text: String(qGlobal + 1) }));
+        pips.push(el('span', { class: cls, text: String(qGlobal + 1) }));
       }
-      return el('div', { class: `ladder-row ${isDone ? 'is-done' : ''} ${isActive ? 'is-active' : ''}` }, [
-        el('div', { class: 'ladder-level-num', text: entry.level.name }),
-        el('div', { class: 'ladder-boxes' }, boxes),
-        el('div', { class: 'ladder-prize' }, [
+      return el('div', { class: `ladder-bar ${isTop ? 'is-top' : ''} ${isDone ? 'is-done' : ''} ${isActive ? 'is-active' : ''}` }, [
+        el('div', { class: 'ladder-lvl', text: isTop ? `★ ${entry.level.name}` : entry.level.name }),
+        el('div', { class: 'ladder-pips' }, pips),
+        el('div', { class: 'ladder-prize-col' }, [
           el('span', { class: 'ladder-money', text: entry.level.moneyPrize || '—' }),
           entry.level.extraPrize ? el('span', { class: 'ladder-extra', text: entry.level.extraPrize }) : null,
           entry.level.penalty ? el('span', { class: 'ladder-penalty', text: `Si miente: ${entry.level.penalty}` }) : null,
@@ -544,20 +557,20 @@ class App {
     });
 
     return el('section', { class: 'screen', tabindex: '-1', 'aria-label': 'Escalera de niveles y premios' }, [
-      el('h1', { class: 'screen-heading', text: 'Niveles y Premios' }),
-      el('div', { class: 'secured-strip', text: `Acumulado seguro: ${secured.combined}` }),
-      el('div', { class: 'ladder-board' }, rows),
+      el('h1', { class: 'broadcast-title', text: 'Niveles y Premios' }),
+      el('div', { class: 'secured-ticker', text: `Acumulado seguro: ${secured.combined}` }),
+      el('div', { class: 'ladder-tower' }, rows),
       el('div', { class: 'cta-row' }, [
         el('button', {
           type: 'button',
-          class: 'btn-tv btn-tv--primary',
-          text: `▶ Ir a la Pregunta ${s.currentQuestionIndex + 1}`,
+          class: 'btn-broadcast btn-broadcast--red',
+          text: `▶ Pregunta ${s.currentQuestionIndex + 1}`,
           onclick: () => this.showCurrentQuestion(),
         }),
         el('button', {
           type: 'button',
-          class: 'btn-tv btn-tv--ghost',
-          text: 'Editar premios',
+          class: 'btn-broadcast btn-broadcast--dark',
+          text: '⚙ Editar premios',
           onclick: () => this.editor.open('tab-levels'),
         }),
       ]),
@@ -568,38 +581,40 @@ class App {
     const info = getLevelInfoForQuestion(s, s.currentQuestionIndex);
     const q = getCurrentQuestion(s);
     const redLeft = Math.max(0, s.redButtonsMax - s.redButtonsUsed);
+    const qNum = String(Math.min(s.currentQuestionIndex + 1, getTotalQuestions(s))).padStart(2, '0');
+    const qTot = String(getTotalQuestions(s)).padStart(2, '0');
+
     return el('section', { class: 'screen', tabindex: '-1', 'aria-label': 'Pregunta actual' }, [
-      el('div', { class: 'question-frame' }, [
-        s.isUsingSpare ? el('div', { class: 'spare-ribbon', text: '● Pregunta de repuesto (Botón Rojo)' }) : null,
-        el('div', {
-          class: 'question-number',
-          text: `${info?.level?.name || 'Nivel'} · Pregunta ${s.currentQuestionIndex + 1} de ${getTotalQuestions(s)} · Por ${formatPrize(info?.level)}`,
-        }),
+      el('div', { class: 'q-broadcast-header' }, [
+        el('span', { class: 'q-hdr-seg q-hdr-seg--cyan', text: info?.level?.name || 'Nivel' }),
+        el('span', { class: 'q-hdr-seg', text: `PREGUNTA ${qNum} / ${qTot}` }),
+        el('span', { class: 'q-hdr-seg q-hdr-seg--prize', text: formatPrize(info?.level) }),
+      ]),
+      el('div', { class: 'question-hero-board' }, [
+        s.isUsingSpare ? el('div', { class: 'spare-badge', text: '● Pregunta de repuesto · Botón Rojo' }) : null,
         el('h1', { class: 'question-text', text: q.text }),
       ]),
-      el('div', { class: 'answer-choices' }, [
-        el('button', {
-          type: 'button',
-          class: `answer-btn answer-btn--si ${s.activeAnswer === 'SI' ? 'is-selected' : ''}`,
-          text: 'SÍ',
-          onclick: () => this.lockAnswer('SI'),
-        }),
-        el('button', {
-          type: 'button',
-          class: `answer-btn answer-btn--no ${s.activeAnswer === 'NO' ? 'is-selected' : ''}`,
-          text: 'NO',
-          onclick: () => this.lockAnswer('NO'),
-        }),
+      el('div', { class: 'question-console-row' }, [
+        el('div', { class: 'answer-podium' }, [
+          el('button', { type: 'button', class: 'podium-btn podium-btn--si', text: 'SÍ', onclick: () => this.lockAnswer('SI') }),
+          el('button', { type: 'button', class: 'podium-btn podium-btn--no', text: 'NO', onclick: () => this.lockAnswer('NO') }),
+        ]),
+        el('div', { class: 'red-button-unit' }, [
+          el('button', {
+            type: 'button',
+            class: 'red-dome-btn',
+            disabled: redLeft <= 0,
+            'aria-label': `Presionar Botón Rojo (${redLeft} disponibles)`,
+            title: redLeft > 0 ? 'Botón Rojo — Anula la pregunta (B)' : 'Botón Rojo agotado',
+            onclick: () => this.pressRedButton(),
+          }),
+          el('span', { class: 'red-dome-label', text: redLeft > 0 ? `Botón Rojo (${redLeft})` : 'Agotado' }),
+        ]),
       ]),
-      el('div', { class: 'cta-row' }, [
-        redLeft > 0 ? el('button', {
-          type: 'button',
-          class: 'btn-tv btn-tv--ghost',
-          style: 'border-color:rgba(255,46,61,0.65); color:#ffb8bd;',
-          text: `🔴 Botón Rojo (${redLeft})`,
-          onclick: () => this.pressRedButton(),
-        }) : null,
-        el('button', { type: 'button', class: 'btn-tv btn-tv--ghost', text: 'Ver Escalera (L)', onclick: () => this.showLadder() }),
+      el('div', { class: 'subtle-links judge-controls' }, [
+        el('button', { type: 'button', class: 'link-btn', text: 'Ver escalera (L)', onclick: () => this.showLadder() }),
+        el('span', { text: '·' }),
+        el('button', { type: 'button', class: 'link-btn', text: 'Ocultar controles (T)', onclick: () => this.toggleCleanMode() }),
       ]),
     ]);
   }
@@ -607,12 +622,12 @@ class App {
   buildSuspenseScreen(s) {
     const q = getCurrentQuestion(s);
     return el('section', { class: 'screen', tabindex: '-1', 'aria-label': 'Suspenso del polígrafo' }, [
-      el('div', { class: 'suspense-label', text: 'La respuesta es...' }),
-      el('p', { class: 'suspense-question', text: q.text }),
-      el('div', { class: 'suspense-answer-box', text: s.activeAnswer || '?' }),
-      el('div', { class: 'cta-row' }, [
-        el('button', { type: 'button', class: 'btn-tv btn-tv--green', text: '✓ Revelar VERDAD (V)', onclick: () => this.revealVerdict('VERDAD') }),
-        el('button', { type: 'button', class: 'btn-tv btn-tv--primary', text: '✕ Revelar FALSA (F)', onclick: () => this.revealVerdict('FALSA') }),
+      el('div', { class: 'suspense-caption', text: 'La respuesta es...' }),
+      el('p', { class: 'suspense-q-recall', text: q.text }),
+      el('div', { class: 'suspense-lock-plate', text: s.activeAnswer || '?' }),
+      el('div', { class: 'cta-row judge-controls' }, [
+        el('button', { type: 'button', class: 'btn-broadcast btn-broadcast--green', text: '✓ Verdad (V)', onclick: () => this.revealVerdict('VERDAD') }),
+        el('button', { type: 'button', class: 'btn-broadcast btn-broadcast--red', text: '✕ Falsa (F)', onclick: () => this.revealVerdict('FALSA') }),
       ]),
     ]);
   }
@@ -623,38 +638,34 @@ class App {
       ? '🏆 Ver Gran Final'
       : (info?.isLastInLevel ? `★ Superar ${info.level.name}` : 'Siguiente Pregunta →');
     return el('section', { class: 'screen', tabindex: '-1', 'aria-label': 'Veredicto: Verdad' }, [
-      el('h1', { class: 'verdict-word verdict-word--true', text: 'VERDAD' }),
-      el('div', { class: 'verdict-detail-card' }, [
-        el('div', { class: 'verdict-sub', text: `${s.contestant} respondió "${s.activeAnswer || '—'}" con la verdad` }),
-      ]),
+      el('h1', { class: 'verdict-massive verdict-massive--true', text: 'VERDAD' }),
+      el('div', { class: 'verdict-band', text: `${s.contestant} respondió "${s.activeAnswer || '—'}" con la verdad` }),
       el('div', { class: 'cta-row' }, [
-        el('button', { type: 'button', class: 'btn-tv btn-tv--green', text: nextLabel, onclick: () => this.advanceAfterTruth() }),
+        el('button', { type: 'button', class: 'btn-broadcast btn-broadcast--green', text: nextLabel, onclick: () => this.advanceAfterTruth() }),
       ]),
     ]);
   }
 
   buildFalsaScreen(s) {
     return el('section', { class: 'screen', tabindex: '-1', 'aria-label': 'Veredicto: Falsa' }, [
-      el('h1', { class: 'verdict-word verdict-word--false', text: 'FALSA' }),
-      el('div', { class: 'verdict-detail-card' }, [
-        el('div', { class: 'verdict-sub', text: `${s.contestant} mintió y pierde el acumulado.` }),
-        s.finalPenalty ? el('div', { style: 'margin-top:8px; color:#ffd166; font-weight:800; font-size:1.1rem;', text: `Castigo: ${s.finalPenalty}` }) : null,
+      el('h1', { class: 'verdict-massive verdict-massive--false', text: 'FALSA' }),
+      el('div', { class: 'verdict-band' }, [
+        `${s.contestant} mintió y pierde el acumulado.`,
+        s.finalPenalty ? el('div', { style: 'margin-top:6px; color:var(--ev-gold);', text: `Castigo: ${s.finalPenalty}` }) : null,
       ]),
       el('div', { class: 'cta-row' }, [
-        el('button', { type: 'button', class: 'btn-tv btn-tv--primary', text: 'Ver Resumen Final', onclick: () => this.showFinaleAfterFalse() }),
-        el('button', { type: 'button', class: 'btn-tv btn-tv--ghost', text: 'Nueva Partida', onclick: () => this.store.resetMatch(true) }),
+        el('button', { type: 'button', class: 'btn-broadcast btn-broadcast--red', text: 'Ver Resumen Final', onclick: () => this.showFinaleAfterFalse() }),
+        el('button', { type: 'button', class: 'btn-broadcast btn-broadcast--dark', text: 'Nueva Partida', onclick: () => this.store.resetMatch(true) }),
       ]),
     ]);
   }
 
   buildRedButtonScreen() {
     return el('section', { class: 'screen', tabindex: '-1', 'aria-label': 'Botón rojo activado' }, [
-      el('h1', { class: 'verdict-word verdict-word--redbtn', text: '¡BOTÓN ROJO!' }),
-      el('div', { class: 'verdict-detail-card' }, [
-        el('div', { class: 'verdict-sub', text: 'Pregunta anulada por tus amigos. Entra la pregunta de repuesto.' }),
-      ]),
+      el('h1', { class: 'verdict-massive verdict-massive--redbtn', text: '¡BOTÓN ROJO!' }),
+      el('div', { class: 'verdict-band', text: 'Pregunta anulada · Entra la pregunta de repuesto' }),
       el('div', { class: 'cta-row' }, [
-        el('button', { type: 'button', class: 'btn-tv btn-tv--primary', text: 'Mostrar Pregunta de Repuesto →', onclick: () => this.enterSpareQuestion() }),
+        el('button', { type: 'button', class: 'btn-broadcast btn-broadcast--red', text: 'Mostrar Repuesto →', onclick: () => this.enterSpareQuestion() }),
       ]),
     ]);
   }
@@ -663,23 +674,20 @@ class App {
     const lvl = s.levels[s.lastCompletedLevelIndex];
     const nextLvl = s.levels[s.lastCompletedLevelIndex + 1];
     return el('section', { class: 'screen', tabindex: '-1', 'aria-label': 'Nivel superado' }, [
-      el('div', { class: 'suspense-label', text: `¡Superaste el ${lvl?.name || 'Nivel'}!` }),
-      el('h1', { class: 'level-win-prize', text: formatPrize(lvl) }),
-      nextLvl ? el('p', {
-        class: 'verdict-sub',
-        text: `¿Te plantas con lo ganado o arriesgas todo por ${formatPrize(nextLvl)}?`,
-      }) : null,
+      el('div', { class: 'suspense-caption', text: `¡Superaste el ${lvl?.name || 'Nivel'}!` }),
+      el('h1', { class: 'level-win-amount', text: formatPrize(lvl) }),
+      nextLvl ? el('div', { class: 'verdict-band', text: `¿Te plantas con lo ganado o arriesgas todo por ${formatPrize(nextLvl)}?` }) : null,
       el('div', { class: 'cta-row' }, [
-        el('button', { type: 'button', class: 'btn-tv btn-tv--gold', text: '✋ Me planto con el premio', onclick: () => this.cashOut() }),
-        nextLvl ? el('button', { type: 'button', class: 'btn-tv btn-tv--blue', text: `▶ Seguir a ${nextLvl.name}`, onclick: () => this.continueNextLevel() }) : null,
+        el('button', { type: 'button', class: 'btn-broadcast btn-broadcast--gold', text: '✋ Me Planto', onclick: () => this.cashOut() }),
+        nextLvl ? el('button', { type: 'button', class: 'btn-broadcast btn-broadcast--cyan', text: `▶ Seguir a ${nextLvl.name}`, onclick: () => this.continueNextLevel() }) : null,
       ]),
     ]);
   }
 
   buildFinaleScreen(s) {
     const title = s.finalReason === 'GANADOR'
-      ? '¡GANADOR DE LA VERDAD!'
-      : (s.finalReason === 'PLANTADO' ? '¡SE PLANTÓ A TIEMPO!' : 'FIN DEL JUEGO');
+      ? '¡Ganador de la Verdad!'
+      : (s.finalReason === 'PLANTADO' ? '¡Se plantó a tiempo!' : 'Fin del Programa');
     const truthCount = s.answersHistory.filter((h) => h.verdict === 'VERDAD').length;
     const redCount = s.answersHistory.filter((h) => h.verdict === 'BOTON_ROJO').length;
 
@@ -692,47 +700,43 @@ class App {
     );
 
     return el('section', { class: 'screen', tabindex: '-1', 'aria-label': 'Resumen final' }, [
-      el('h1', { class: 'screen-heading', text: title }),
-      el('div', { class: 'finale-summary-grid' }, [
-        el('div', { class: 'summary-stat' }, [
-          el('div', { class: 'summary-stat-label', text: 'Participante' }),
-          el('div', { class: 'summary-stat-val', text: s.contestant }),
+      el('h1', { class: 'broadcast-title', text: title }),
+      el('div', { class: 'finale-grid' }, [
+        el('div', { class: 'finale-tile' }, [
+          el('div', { class: 'finale-tile-lbl', text: 'Participante' }),
+          el('div', { class: 'finale-tile-val', text: s.contestant }),
         ]),
-        el('div', { class: 'summary-stat' }, [
-          el('div', { class: 'summary-stat-label', text: 'Premio Final' }),
+        el('div', { class: 'finale-tile' }, [
+          el('div', { class: 'finale-tile-lbl', text: 'Premio Final' }),
           el('div', {
-            class: 'summary-stat-val',
+            class: 'finale-tile-val',
             style: 'color:var(--ev-gold);',
             text: s.finalPrizeExtra ? `${s.finalPrizeMoney} · ${s.finalPrizeExtra}` : s.finalPrizeMoney,
           }),
         ]),
-        el('div', { class: 'summary-stat' }, [
-          el('div', { class: 'summary-stat-label', text: 'Verdades / Botón Rojo' }),
-          el('div', { class: 'summary-stat-val', text: `${truthCount} / ${redCount}` }),
+        el('div', { class: 'finale-tile' }, [
+          el('div', { class: 'finale-tile-lbl', text: 'Verdades / Botón Rojo' }),
+          el('div', { class: 'finale-tile-val', text: `${truthCount} / ${redCount}` }),
         ]),
       ]),
-      s.finalPenalty ? el('div', {
-        class: 'verdict-detail-card',
-        style: 'border-color:rgba(255,46,61,0.6); color:#ffd166; font-weight:800;',
-        text: `Castigo pendiente: ${s.finalPenalty}`,
-      }) : null,
+      s.finalPenalty ? el('div', { class: 'verdict-band', style: 'color:var(--ev-gold);', text: `Castigo pendiente: ${s.finalPenalty}` }) : null,
       historyItems.length ? el('div', { class: 'history-list' }, historyItems) : null,
       el('div', { class: 'cta-row' }, [
-        el('button', { type: 'button', class: 'btn-tv btn-tv--primary', text: '↺ Nueva Partida', onclick: () => this.store.resetMatch(true) }),
-        el('button', { type: 'button', class: 'btn-tv btn-tv--blue', text: '⚙ Cambiar Participante / Preguntas', onclick: () => this.editor.open('tab-setup') }),
+        el('button', { type: 'button', class: 'btn-broadcast btn-broadcast--red', text: '↺ Nueva Partida', onclick: () => this.store.resetMatch(true) }),
+        el('button', { type: 'button', class: 'btn-broadcast btn-broadcast--dark', text: '⚙ Configurar', onclick: () => this.editor.open('tab-setup') }),
       ]),
     ]);
   }
 
-  // ---- FLOATING DISCREET HOST DOCK (TV MODE, KEY H) ----
+  // ---- FLOATING DISCREET HOST DOCK (KEY H) ----
   renderFloatingDock() {
     const s = this.store.state;
     this.dockEl.hidden = !s.showInScreenHostPanel;
     if (!s.showInScreenHostPanel) return;
 
     const q = getCurrentQuestion(s);
-    const truthLabel = q.truth === 'SI' ? 'Polígrafo secreto: VERDAD si dice SÍ'
-      : (q.truth === 'NO' ? 'Polígrafo secreto: VERDAD si dice NO' : 'Modo Manual (tú decides V / F)');
+    const truthLabel = q.truth === 'SI' ? 'Polígrafo secreto: VERDAD = SÍ'
+      : (q.truth === 'NO' ? 'Polígrafo secreto: VERDAD = NO' : 'Modo Manual (tú decides V / F)');
 
     this.dockEl.replaceChildren(
       el('div', { class: 'host-dock-header' }, [
@@ -754,7 +758,7 @@ class App {
         ]),
       ]),
       el('div', { class: 'dock-section' }, [
-        el('span', { class: 'dock-section-label', text: 'Soundboard' }),
+        el('span', { class: 'dock-section-label', text: 'Audios Originales' }),
         el('div', { class: 'dock-grid-3' }, [
           el('button', { type: 'button', class: 'h-btn', text: 'Intro', onclick: () => this.emitAudio('INTRO') }),
           el('button', { type: 'button', class: 'h-btn', text: 'Suspenso', onclick: () => this.emitAudio('SUSPENSE') }),
@@ -784,7 +788,7 @@ class App {
         el('header', { class: 'host-header' }, [
           el('div', {}, [
             el('h1', { text: 'Consola de Producción · EVDLV' }),
-            el('div', { style: 'font-size:0.84rem; color:var(--text-secondary);', text: `Participante: ${s.contestant} · Pantalla en vivo: ${s.screen}` }),
+            el('div', { style: 'font-size:0.84rem; color:var(--text-secondary);', text: `Participante: ${s.contestant} · En vivo: ${s.screen}` }),
           ]),
           el('div', { style: 'display:flex; gap:8px; flex-wrap:wrap;' }, [
             el('button', { type: 'button', class: 'h-btn h-btn--blue', text: '⚙ Configurar', onclick: () => this.editor.open() }),
@@ -794,14 +798,14 @@ class App {
               text: s.audio.muted ? '🔇 Silenciado' : '🔊 Audio TV Activo',
               onclick: () => this.toggleMute(),
             }),
-            el('button', { type: 'button', class: 'h-btn h-btn--red', text: '↺ Reiniciar Partida', onclick: () => this.store.resetMatch(true) }),
+            el('button', { type: 'button', class: 'h-btn h-btn--red', text: '↺ Reiniciar', onclick: () => this.store.resetMatch(true) }),
           ]),
         ]),
         el('div', { class: 'host-grid' }, [
           el('section', { class: 'host-card' }, [
             el('h2', { text: `Control en Vivo · ${info?.level?.name || 'Nivel'} · Pregunta ${s.currentQuestionIndex + 1} / ${getTotalQuestions(s)}` }),
             el('div', { class: 'host-q-preview', text: q.text }),
-            el('div', { class: 'secret-truth-pill', text: `${truthHint} · Premio del nivel: ${formatPrize(info?.level)} · Castigo si miente: ${info?.level?.penalty || '—'}` }),
+            el('div', { class: 'secret-truth-pill', text: `${truthHint} · Premio: ${formatPrize(info?.level)} · Castigo: ${info?.level?.penalty || '—'}` }),
             el('div', { class: 'dock-grid' }, [
               el('button', { type: 'button', class: 'h-btn h-btn--blue', text: '1. Mostrar Escalera', onclick: () => this.showLadder() }),
               el('button', { type: 'button', class: 'h-btn h-btn--blue', text: '2. Mostrar Pregunta', onclick: () => this.showCurrentQuestion() }),
@@ -813,7 +817,7 @@ class App {
               el('button', {
                 type: 'button',
                 class: 'h-btn',
-                text: 'Siguiente / Avanzar →',
+                text: 'Avanzar →',
                 onclick: () => {
                   if (s.screen === 'VERDICT_TRUE') this.advanceAfterTruth();
                   else if (s.screen === 'RED_BUTTON') this.enterSpareQuestion();
@@ -824,19 +828,19 @@ class App {
               }),
             ]),
             el('div', { class: 'dock-grid' }, [
-              el('button', { type: 'button', class: 'h-btn h-btn--gold', text: '✋ Me Planto (Cerrar con premio)', onclick: () => this.cashOut() }),
+              el('button', { type: 'button', class: 'h-btn h-btn--gold', text: '✋ Me Planto', onclick: () => this.cashOut() }),
               el('button', { type: 'button', class: 'h-btn', text: 'Ir a Intro', onclick: () => this.store.update((st) => { st.screen = 'INTRO'; }) }),
             ]),
           ]),
           el('section', { class: 'host-card' }, [
-            el('h2', { text: 'Soundboard TV (suena en Pantalla TV)' }),
+            el('h2', { text: 'Soundboard Original TV' }),
             el('div', { class: 'dock-grid' }, [
-              el('button', { type: 'button', class: 'h-btn', text: '🎬 Intro Show', onclick: () => this.emitAudio('INTRO') }),
-              el('button', { type: 'button', class: 'h-btn', text: '💓 Suspenso', onclick: () => this.emitAudio('SUSPENSE') }),
-              el('button', { type: 'button', class: 'h-btn h-btn--green', text: 'Verdad SFX', onclick: () => this.emitAudio('VERDAD') }),
-              el('button', { type: 'button', class: 'h-btn h-btn--red', text: 'Falsa SFX', onclick: () => this.emitAudio('FALSA') }),
-              el('button', { type: 'button', class: 'h-btn h-btn--gold', text: 'Botón Rojo SFX', onclick: () => this.emitAudio('BOTON_ROJO') }),
-              el('button', { type: 'button', class: 'h-btn', text: '🏆 Nivel Win', onclick: () => this.emitAudio('LEVEL_COMPLETE') }),
+              el('button', { type: 'button', class: 'h-btn', text: '🎬 Intro Original', onclick: () => this.emitAudio('INTRO') }),
+              el('button', { type: 'button', class: 'h-btn', text: '💓 La Respuesta Es...', onclick: () => this.emitAudio('SUSPENSE') }),
+              el('button', { type: 'button', class: 'h-btn h-btn--green', text: 'Verdad Original', onclick: () => this.emitAudio('VERDAD') }),
+              el('button', { type: 'button', class: 'h-btn h-btn--red', text: 'Falsa Original', onclick: () => this.emitAudio('FALSA') }),
+              el('button', { type: 'button', class: 'h-btn h-btn--gold', text: 'Botón Rojo', onclick: () => this.emitAudio('BOTON_ROJO') }),
+              el('button', { type: 'button', class: 'h-btn', text: '🏆 Nivel Superado', onclick: () => this.emitAudio('LEVEL_COMPLETE') }),
               el('button', { type: 'button', class: 'h-btn', text: '👏 Aplausos', onclick: () => this.emitAudio('APPLAUSE') }),
               el('button', { type: 'button', class: 'h-btn', text: '■ Parar Audio', onclick: () => this.emitAudio('STOP_ALL') }),
             ]),
@@ -850,6 +854,7 @@ class App {
               el('span', {}, [el('kbd', { text: 'B' }), 'Botón Rojo']),
               el('span', {}, [el('kbd', { text: 'R' }), 'Suspenso']),
               el('span', {}, [el('kbd', { text: 'L' }), 'Escalera']),
+              el('span', {}, [el('kbd', { text: 'T' }), 'TV Limpio']),
               el('span', {}, [el('kbd', { text: 'P' }), 'Aplausos']),
               el('span', {}, [el('kbd', { text: 'M' }), 'Silencio']),
               el('span', {}, [el('kbd', { text: 'E' }), 'Editor']),
@@ -863,8 +868,8 @@ class App {
 
 window.addEventListener('DOMContentLoaded', () => {
   const app = new App();
+  document.getElementById('btn-home-bug')?.addEventListener('click', () => app.showLadder());
   document.getElementById('btn-mute')?.addEventListener('click', () => app.toggleMute());
-  document.getElementById('btn-calm')?.addEventListener('click', () => app.toggleCalmMotion());
   document.getElementById('btn-dock')?.addEventListener('click', () => app.toggleDock());
   document.getElementById('btn-editor')?.addEventListener('click', () => app.editor.open());
   document.getElementById('btn-fullscreen')?.addEventListener('click', () => app.toggleFullscreen());

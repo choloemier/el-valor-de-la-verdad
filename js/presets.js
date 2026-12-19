@@ -23,11 +23,11 @@ export const PRESETS = {
     redButtonsMax: 1,
     levels: [
       { id: 1, name: 'Nivel 1', count: 5, moneyPrize: 'S/. 5,000', extraPrize: '', penalty: '1 shot o penitencia', bedTier: 1 },
-      { id: 2, name: 'Nivel 2', count: 5, moneyPrize: 'S/. 10,000', extraPrize: '', penalty: '2 shots', bedTier: 1 },
-      { id: 3, name: 'Nivel 3', count: 5, moneyPrize: 'S/. 15,000', extraPrize: '', penalty: '2 shots + verdad extra', bedTier: 2 },
-      { id: 4, name: 'Nivel 4', count: 3, moneyPrize: 'S/. 20,000', extraPrize: '', penalty: '3 shots', bedTier: 2 },
-      { id: 5, name: 'Nivel 5', count: 2, moneyPrize: 'S/. 25,000', extraPrize: '', penalty: 'Shot doble + reto del grupo', bedTier: 3 },
-      { id: 6, name: 'Nivel 6', count: 1, moneyPrize: 'S/. 50,000', extraPrize: '¡Gran Premio!', penalty: 'Paga la siguiente ronda', bedTier: 3 },
+      { id: 2, name: 'Nivel 2', count: 5, moneyPrize: 'S/. 10,000', extraPrize: '', penalty: '2 shots', bedTier: 2 },
+      { id: 3, name: 'Nivel 3', count: 5, moneyPrize: 'S/. 15,000', extraPrize: '', penalty: '2 shots + verdad extra', bedTier: 3 },
+      { id: 4, name: 'Nivel 4', count: 3, moneyPrize: 'S/. 20,000', extraPrize: '', penalty: '3 shots', bedTier: 4 },
+      { id: 5, name: 'Nivel 5', count: 2, moneyPrize: 'S/. 25,000', extraPrize: '', penalty: 'Shot doble + reto del grupo', bedTier: 5 },
+      { id: 6, name: 'Nivel 6', count: 1, moneyPrize: 'S/. 50,000', extraPrize: '¡Gran Premio!', penalty: 'Paga la siguiente ronda', bedTier: 6 },
     ],
     questions: [
       // Nivel 1 (5)
@@ -73,9 +73,9 @@ export const PRESETS = {
     redButtonsMax: 2,
     levels: [
       { id: 1, name: 'Nivel 1', count: 3, moneyPrize: 'S/. 20', extraPrize: 'Regalas 1 shot', penalty: 'Tomas 1 shot', bedTier: 1 },
-      { id: 2, name: 'Nivel 2', count: 3, moneyPrize: 'S/. 50', extraPrize: 'Regalas 2 shots', penalty: 'Tomas 2 shots', bedTier: 2 },
-      { id: 3, name: 'Nivel 3', count: 4, moneyPrize: 'S/. 100', extraPrize: 'Inmunidad + 1 reto al grupo', penalty: 'Shot doble + reto', bedTier: 2 },
-      { id: 4, name: 'Nivel 4', count: 2, moneyPrize: 'S/. 200', extraPrize: 'Ronda gratis / Rey de la noche', penalty: '2 shots + mandas un audio al azar', bedTier: 3 },
+      { id: 2, name: 'Nivel 2', count: 3, moneyPrize: 'S/. 50', extraPrize: 'Regalas 2 shots', penalty: 'Tomas 2 shots', bedTier: 3 },
+      { id: 3, name: 'Nivel 3', count: 4, moneyPrize: 'S/. 100', extraPrize: 'Inmunidad + 1 reto al grupo', penalty: 'Shot doble + reto', bedTier: 4 },
+      { id: 4, name: 'Nivel 4', count: 2, moneyPrize: 'S/. 200', extraPrize: 'Ronda gratis / Rey de la noche', penalty: '2 shots + mandas un audio al azar', bedTier: 6 },
     ],
     questions: [
       { id: 'f1', text: '¿Alguna vez llegaste a una fiesta solo por el trago gratis o la comida?', truth: 'manual' },
@@ -105,9 +105,9 @@ export const PRESETS = {
     redButtonsMax: 1,
     levels: [
       { id: 1, name: 'Nivel 1', count: 4, moneyPrize: 'S/. 5,000', extraPrize: '1 deseo pequeño', penalty: '1 shot', bedTier: 1 },
-      { id: 2, name: 'Nivel 2', count: 3, moneyPrize: 'S/. 15,000', extraPrize: 'Invita la cena', penalty: '2 shots', bedTier: 2 },
-      { id: 3, name: 'Nivel 3', count: 2, moneyPrize: 'S/. 20,000', extraPrize: 'Plan romántico elegido', penalty: '2 shots + confesión', bedTier: 3 },
-      { id: 4, name: 'Nivel 4', count: 1, moneyPrize: 'S/. 30,000', extraPrize: 'Gran Premio de Pareja', penalty: 'Paga la próxima salida', bedTier: 3 },
+      { id: 2, name: 'Nivel 2', count: 3, moneyPrize: 'S/. 15,000', extraPrize: 'Invita la cena', penalty: '2 shots', bedTier: 3 },
+      { id: 3, name: 'Nivel 3', count: 2, moneyPrize: 'S/. 20,000', extraPrize: 'Plan romántico elegido', penalty: '2 shots + confesión', bedTier: 5 },
+      { id: 4, name: 'Nivel 4', count: 1, moneyPrize: 'S/. 30,000', extraPrize: 'Gran Premio de Pareja', penalty: 'Paga la próxima salida', bedTier: 6 },
     ],
     questions: [
       { id: 'e1', text: '¿Te pusiste celoso alguna vez por un "like" o comentario en redes?', truth: 'manual' },

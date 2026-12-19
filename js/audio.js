@@ -1,43 +1,40 @@
 /**
- * Motor de Audio Studio — El Valor de la Verdad
- * Precarga todos los SFX/camas musicales y voces Fish Audio desde ./assets/audio/,
- * con ducking automático, volúmenes independientes (Música/Voces/SFX),
- * soporte para audios personalizados locales y fallback Web Audio API si algún archivo falta.
+ * Motor de Audio Broadcast INFALIBLE — El Valor de la Verdad
+ * - 100% audios ORIGINALES remasterizados del programa
+ * - Prefetch de bytes a RAM desde el primer instante (sin requerir clic)
+ * - await ensureDecoded(key) + resume() sincrónico en cada gesto → CERO silencio en el primer clic
+ * - Tokens de concurrencia (cueToken / bedToken) → CERO race conditions o audios encimados
  */
 
 const AUDIO_MANIFEST = {
-  // Beds (loops)
-  bed1: { url: './assets/audio/bed-level-1.mp3', bus: 'music', loop: true },
-  bed2: { url: './assets/audio/bed-level-2.mp3', bus: 'music', loop: true },
-  bed3: { url: './assets/audio/bed-level-3.mp3', bus: 'music', loop: true },
-  suspense: { url: './assets/audio/sfx-suspense-heartbeat.mp3', bus: 'music', loop: true },
-  // SFX
-  intro: { url: './assets/audio/sfx-intro.mp3', bus: 'sfx', loop: false },
-  questionReveal: { url: './assets/audio/sfx-question-reveal.mp3', bus: 'sfx', loop: false },
-  answerLock: { url: './assets/audio/sfx-answer-lock.mp3', bus: 'sfx', loop: false },
-  verdadHit: { url: './assets/audio/sfx-verdad-hit.mp3', bus: 'sfx', loop: false },
-  falsaHit: { url: './assets/audio/sfx-falso-hit.mp3', bus: 'sfx', loop: false },
-  botonRojoHit: { url: './assets/audio/sfx-boton-rojo.mp3', bus: 'sfx', loop: false },
-  levelWin: { url: './assets/audio/sfx-level-win.mp3', bus: 'sfx', loop: false },
-  applause: { url: './assets/audio/sfx-applause.mp3', bus: 'sfx', loop: false },
-  // Voices (Fish Audio)
-  voiceIntro: { url: './assets/audio/voice-intro.mp3', bus: 'voice', loop: false },
-  voiceRespuestaEs: { url: './assets/audio/voice-respuesta-es.mp3', bus: 'voice', loop: false },
-  voiceVerdad: { url: './assets/audio/voice-verdad.mp3', bus: 'voice', loop: false },
-  voiceFalsa: { url: './assets/audio/voice-falsa.mp3', bus: 'voice', loop: false },
-  voiceBotonRojo: { url: './assets/audio/voice-boton-rojo.mp3', bus: 'voice', loop: false },
-  voicePreguntaFinal: { url: './assets/audio/voice-pregunta-final.mp3', bus: 'voice', loop: false },
-  voiceNivelSuperado: { url: './assets/audio/voice-nivel-superado.mp3', bus: 'voice', loop: false },
+  intro: { url: './assets/audio/evdlv-intro.mp3', bus: 'sfx', loop: false },
+  bed1: { url: './assets/audio/evdlv-bed-1.mp3', bus: 'music', loop: true },
+  bed2: { url: './assets/audio/evdlv-bed-2.mp3', bus: 'music', loop: true },
+  bed3: { url: './assets/audio/evdlv-bed-3.mp3', bus: 'music', loop: true },
+  bed4: { url: './assets/audio/evdlv-bed-4.mp3', bus: 'music', loop: true },
+  bed5: { url: './assets/audio/evdlv-bed-5.mp3', bus: 'music', loop: true },
+  bed6: { url: './assets/audio/evdlv-bed-6.mp3', bus: 'music', loop: true },
+  questionHit: { url: './assets/audio/evdlv-question-hit.mp3', bus: 'sfx', loop: false },
+  answerLock: { url: './assets/audio/evdlv-answer-lock.mp3', bus: 'sfx', loop: false },
+  laRespuestaEs: { url: './assets/audio/evdlv-la-respuesta-es.mp3', bus: 'voice', loop: false },
+  suspenseLoop: { url: './assets/audio/evdlv-suspense-loop.mp3', bus: 'music', loop: true },
+  verdad: { url: './assets/audio/evdlv-verdad.mp3', bus: 'voice', loop: false },
+  verdadFinal: { url: './assets/audio/evdlv-verdad-final.mp3', bus: 'voice', loop: false },
+  falsa: { url: './assets/audio/evdlv-falsa.mp3', bus: 'voice', loop: false },
+  botonRojo: { url: './assets/audio/evdlv-boton-rojo.mp3', bus: 'sfx', loop: false },
+  nivelSuperado: { url: './assets/audio/evdlv-nivel-superado.mp3', bus: 'sfx', loop: false },
+  applause: { url: './assets/audio/evdlv-applause.mp3', bus: 'sfx', loop: false },
 };
 
 export const VOICE_LABELS = {
-  voiceIntro: 'Voz Intro ("Buenas noches...")',
-  voiceRespuestaEs: 'Voz Polígrafo ("La respuesta es...")',
-  voiceVerdad: 'Voz Veredicto ("Verdad.")',
-  voiceFalsa: 'Voz Veredicto ("Falsa.")',
-  voiceBotonRojo: 'Voz Botón Rojo',
-  voicePreguntaFinal: 'Voz Pregunta Final',
-  voiceNivelSuperado: 'Voz Nivel Superado',
+  intro: 'Intro Original ("Buenas noches...")',
+  laRespuestaEs: 'Polígrafo ("La respuesta es...")',
+  verdad: 'Veredicto Original ("Verdad.")',
+  verdadFinal: 'Veredicto Pregunta Final ("Verdad.")',
+  falsa: 'Veredicto Original ("Falsa.")',
+  botonRojo: 'Botón Rojo Original',
+  nivelSuperado: 'Nivel Superado + Aplausos',
+  applause: 'Aplausos del Estudio',
 };
 
 export class SoundEngine {
@@ -45,22 +42,62 @@ export class SoundEngine {
     this.ctx = null;
     this.masterGain = null;
     this.buses = {};
-    this.buffers = new Map();
-    this.loadedStatus = new Map(); // key -> 'ok' | 'missing' | 'custom'
+    this.rawBytesPromises = new Map(); // key -> Promise<ArrayBuffer>
+    this.buffers = new Map();          // key -> AudioBuffer
+    this.decodePromises = new Map();   // key -> Promise<AudioBuffer|null>
+    this.loadedStatus = new Map();     // key -> 'pending' | 'ok' | 'custom' | 'missing'
     this.customUrls = new Map();
     this.currentBedKey = null;
     this.currentBedSource = null;
     this.currentBedGain = null;
-    this.duckTimer = null;
+    this.activeOneShots = new Set();
+    this.cueToken = 0;
+    this.bedToken = 0;
+    this.suspenseFollowTimer = null;
+    this.readyListeners = new Set();
     this.config = {
-      musicVolume: 0.55,
-      sfxVolume: 0.85,
-      voiceVolume: 0.95,
+      musicVolume: 0.72,
+      sfxVolume: 0.95,
+      voiceVolume: 1.0,
       muted: false,
       readQuestionsTTS: false,
     };
-    this.preloadPromise = null;
-    this.unlocked = false;
+    // Prefetch all original MP3 bytes immediately (doesn't require user gesture!)
+    this.prefetchAllBytes();
+  }
+
+  onStatusChange(fn) {
+    this.readyListeners.add(fn);
+    return () => this.readyListeners.delete(fn);
+  }
+
+  notifyStatus() {
+    const snap = this.getReadyProgress();
+    this.readyListeners.forEach((fn) => fn(snap));
+  }
+
+  getReadyProgress() {
+    const total = Object.keys(AUDIO_MANIFEST).length;
+    let ready = 0;
+    for (const key of Object.keys(AUDIO_MANIFEST)) {
+      const st = this.loadedStatus.get(key);
+      if (st === 'ok' || st === 'custom') ready += 1;
+    }
+    return { ready, total, done: ready === total };
+  }
+
+  prefetchAllBytes() {
+    for (const [key, meta] of Object.entries(AUDIO_MANIFEST)) {
+      if (!this.rawBytesPromises.has(key)) {
+        const p = fetch(meta.url)
+          .then((res) => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.arrayBuffer();
+          })
+          .catch(() => null);
+        this.rawBytesPromises.set(key, p);
+      }
+    }
   }
 
   ensureContext() {
@@ -79,16 +116,15 @@ export class SoundEngine {
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
-    this.unlocked = true;
   }
 
   applyVolumes() {
     if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
-    this.masterGain.gain.setTargetAtTime(this.config.muted ? 0 : 1, now, 0.04);
-    this.buses.music?.gain.setTargetAtTime(this.config.musicVolume, now, 0.04);
-    this.buses.sfx?.gain.setTargetAtTime(this.config.sfxVolume, now, 0.04);
-    this.buses.voice?.gain.setTargetAtTime(this.config.voiceVolume, now, 0.04);
+    this.masterGain.gain.setTargetAtTime(this.config.muted ? 0 : 1, now, 0.03);
+    this.buses.music?.gain.setTargetAtTime(this.config.musicVolume, now, 0.03);
+    this.buses.sfx?.gain.setTargetAtTime(this.config.sfxVolume, now, 0.03);
+    this.buses.voice?.gain.setTargetAtTime(this.config.voiceVolume, now, 0.03);
   }
 
   updateConfig(nextConfig) {
@@ -96,29 +132,53 @@ export class SoundEngine {
     this.applyVolumes();
   }
 
-  async preloadAll() {
-    if (this.preloadPromise) return this.preloadPromise;
+  async ensureDecoded(key) {
+    if (this.buffers.has(key)) return this.buffers.get(key);
+    if (this.decodePromises.has(key)) return this.decodePromises.get(key);
+
     this.ensureContext();
-    const entries = Object.entries(AUDIO_MANIFEST);
-    this.preloadPromise = Promise.all(entries.map(([key, meta]) => this.loadBuffer(key, meta.url)));
-    return this.preloadPromise;
+    const meta = AUDIO_MANIFEST[key];
+    if (!meta) return null;
+
+    const p = (async () => {
+      try {
+        let raw = this.rawBytesPromises.has(key)
+          ? await this.rawBytesPromises.get(key)
+          : null;
+        if (!raw) {
+          const res = await fetch(meta.url);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          raw = await res.arrayBuffer();
+        }
+        // Always slice so ArrayBuffer is never detached across concurrent decodes
+        const decoded = await this.ctx.decodeAudioData(raw.slice(0));
+        this.buffers.set(key, decoded);
+        if (this.loadedStatus.get(key) !== 'custom') {
+          this.loadedStatus.set(key, 'ok');
+        }
+        this.notifyStatus();
+        return decoded;
+      } catch (err) {
+        console.warn(`[Audio] Failed to decode ${key}:`, err);
+        this.loadedStatus.set(key, 'missing');
+        this.notifyStatus();
+        return null;
+      } finally {
+        this.decodePromises.delete(key);
+      }
+    })();
+
+    this.decodePromises.set(key, p);
+    return p;
   }
 
-  async loadBuffer(key, url) {
-    try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const arr = await res.arrayBuffer();
-      const decoded = await this.ctx.decodeAudioData(arr);
-      this.buffers.set(key, decoded);
-      if (this.loadedStatus.get(key) !== 'custom') {
-        this.loadedStatus.set(key, 'ok');
-      }
-      return true;
-    } catch {
-      this.loadedStatus.set(key, 'missing');
-      return false;
-    }
+  async preloadAll() {
+    this.ensureContext();
+    this.prefetchAllBytes();
+    const keys = Object.keys(AUDIO_MANIFEST);
+    await Promise.all(keys.map((k) => this.ensureDecoded(k)));
+    this.notifyStatus();
+    return this.getReadyProgress();
   }
 
   async setCustomAudioFile(key, file) {
@@ -128,6 +188,7 @@ export class SoundEngine {
     this.buffers.set(key, decoded);
     this.loadedStatus.set(key, 'custom');
     this.customUrls.set(key, file.name);
+    this.notifyStatus();
     return true;
   }
 
@@ -142,33 +203,51 @@ export class SoundEngine {
     return out;
   }
 
-  playOneShot(key, { gain = 1.0, offset = 0, delay = 0 } = {}) {
+  stopAllOneShots() {
+    clearTimeout(this.suspenseFollowTimer);
+    for (const src of this.activeOneShots) {
+      try {
+        src.stop();
+      } catch {
+        // ignore
+      }
+    }
+    this.activeOneShots.clear();
+  }
+
+  async playOneShot(key, { gain = 1.0, offset = 0, delay = 0, expectedToken = null } = {}) {
     this.ensureContext();
     const meta = AUDIO_MANIFEST[key];
-    const buf = this.buffers.get(key);
-    if (!meta || !buf) {
-      this.playProceduralFallback(key);
-      return false;
+    if (!meta) return false;
+    const buf = await this.ensureDecoded(key);
+    if (!buf) return false;
+    if (expectedToken !== null && expectedToken !== this.cueToken) return false;
+    if (this.ctx.state === 'suspended') {
+      await this.ctx.resume().catch(() => {});
     }
+
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
     const g = this.ctx.createGain();
     g.gain.value = gain;
     src.connect(g);
     g.connect(this.buses[meta.bus] || this.masterGain);
+    this.activeOneShots.add(src);
+    src.onended = () => this.activeOneShots.delete(src);
     src.start(this.ctx.currentTime + delay, offset);
-    return true;
+    return buf;
   }
 
-  startBed(key, fadeInSec = 0.65) {
+  async startBed(key, fadeInSec = 0.55) {
     this.ensureContext();
-    if (this.currentBedKey === key && this.currentBedSource) return;
-    this.stopBed(0.35);
+    if (this.currentBedKey === key && this.currentBedSource) return true;
+    const myToken = ++this.bedToken;
+    this.stopBed(0.28, false);
 
-    const buf = this.buffers.get(key);
-    if (!buf) {
-      this.currentBedKey = key;
-      return;
+    const buf = await this.ensureDecoded(key);
+    if (!buf || myToken !== this.bedToken) return false;
+    if (this.ctx.state === 'suspended') {
+      await this.ctx.resume().catch(() => {});
     }
 
     const src = this.ctx.createBufferSource();
@@ -185,9 +264,11 @@ export class SoundEngine {
     this.currentBedKey = key;
     this.currentBedSource = src;
     this.currentBedGain = g;
+    return true;
   }
 
-  stopBed(fadeOutSec = 0.4) {
+  stopBed(fadeOutSec = 0.28, bumpToken = true) {
+    if (bumpToken) this.bedToken += 1;
     if (!this.currentBedSource || !this.currentBedGain || !this.ctx) {
       this.currentBedKey = null;
       return;
@@ -197,9 +278,9 @@ export class SoundEngine {
     const now = this.ctx.currentTime;
     try {
       g.gain.cancelScheduledValues(now);
-      g.gain.setValueAtTime(g.gain.value, now);
+      g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), now);
       g.gain.linearRampToValueAtTime(0.0001, now + fadeOutSec);
-      src.stop(now + fadeOutSec + 0.05);
+      src.stop(now + fadeOutSec + 0.04);
     } catch {
       // already stopped
     }
@@ -208,106 +289,94 @@ export class SoundEngine {
     this.currentBedKey = null;
   }
 
-  duckMusic(level = 0.18, restoreAfterSec = 3.5) {
-    if (!this.ctx || !this.buses.music) return;
-    clearTimeout(this.duckTimer);
-    const now = this.ctx.currentTime;
-    this.buses.music.gain.setTargetAtTime(this.config.musicVolume * level, now, 0.08);
-    if (restoreAfterSec > 0) {
-      this.duckTimer = setTimeout(() => {
-        if (!this.ctx || !this.buses.music) return;
-        this.buses.music.gain.setTargetAtTime(this.config.musicVolume, this.ctx.currentTime, 0.35);
-      }, restoreAfterSec * 1000);
-    }
-  }
-
-  // High-level show cues matching authentic EVDLV timing
-  playCue(cueName, opts = {}) {
+  async playCue(cueName, opts = {}) {
     this.ensureContext();
+    const token = ++this.cueToken;
+    clearTimeout(this.suspenseFollowTimer);
+
     switch (cueName) {
       case 'INTRO': {
-        this.stopBed(0.2);
-        this.playOneShot('intro', { gain: 0.9 });
-        this.playOneShot('voiceIntro', { gain: 1.0, delay: 0.75 });
+        this.stopTTS();
+        this.stopBed(0.15);
+        this.stopAllOneShots();
+        await this.playOneShot('intro', { gain: 1.0, expectedToken: token });
         break;
       }
       case 'QUESTION': {
-        const tier = Math.max(1, Math.min(3, Number(opts.bedTier) || 1));
-        this.playOneShot('questionReveal', { gain: 0.9 });
-        this.startBed(`bed${tier}`, 0.8);
-        if (opts.isFinal) {
-          this.duckMusic(0.28, 2.2);
-          this.playOneShot('voicePreguntaFinal', { gain: 1.0, delay: 0.45 });
-        }
-        if (this.config.readQuestionsTTS && opts.questionText) {
-          setTimeout(() => this.speakTTS(opts.questionText), opts.isFinal ? 1900 : 750);
+        this.stopTTS();
+        this.stopAllOneShots();
+        const levelNum = Math.max(1, Math.min(6, Number(opts.bedTier) || 1));
+        const bedKey = `bed${levelNum}`;
+        this.playOneShot('questionHit', { gain: 0.9, expectedToken: token });
+        await this.startBed(bedKey, 0.75);
+        if (this.config.readQuestionsTTS && opts.questionText && token === this.cueToken) {
+          this.suspenseFollowTimer = setTimeout(() => {
+            if (token === this.cueToken) this.speakTTS(opts.questionText);
+          }, 1200);
         }
         break;
       }
       case 'ANSWER_LOCK': {
-        this.playOneShot('answerLock', { gain: 0.9 });
+        await this.playOneShot('answerLock', { gain: 0.9, expectedToken: token });
         break;
       }
       case 'SUSPENSE': {
         this.stopTTS();
-        this.startBed('suspense', 0.45);
-        this.duckMusic(0.55, 2.2);
-        this.playOneShot('voiceRespuestaEs', { gain: 1.05, delay: 0.2 });
+        this.stopBed(0.18);
+        this.stopAllOneShots();
+        // Authentic show flow: original "La respuesta es..." -> seamless original suspense loop
+        const buf = await this.playOneShot('laRespuestaEs', { gain: 1.08, expectedToken: token });
+        if (token !== this.cueToken) return;
+        const startLoopAfterMs = buf ? Math.max(600, (buf.duration - 0.5) * 1000) : 1400;
+        this.suspenseFollowTimer = setTimeout(() => {
+          if (token === this.cueToken) {
+            this.startBed('suspenseLoop', 0.35);
+          }
+        }, startLoopAfterMs);
         break;
       }
       case 'VERDAD': {
         this.stopTTS();
-        this.stopBed(0.18);
-        // Calibrated to voice-verdad.mp3 (0.737s) so chime chord + applause hit right on the final syllable
-        const hasVoice = this.buffers.has('voiceVerdad');
-        if (hasVoice) {
-          this.playOneShot('voiceVerdad', { gain: 1.08, delay: 0.0 });
-          this.playOneShot('verdadHit', { gain: 0.95, delay: 0.60 });
-        } else {
-          this.playOneShot('verdadHit', { gain: 1.0, delay: 0.0 });
-          this.speakTTS('Verdad.');
-        }
+        this.stopBed(0.12);
+        this.stopAllOneShots();
+        const key = opts.isFinal ? 'verdadFinal' : 'verdad';
+        await this.playOneShot(key, { gain: 1.08, expectedToken: token });
         break;
       }
       case 'FALSA': {
         this.stopTTS();
-        this.stopBed(0.15);
-        // Calibrated to voice-falsa.mp3 (0.771s) so low horn drop hits right on the final syllable
-        const hasVoice = this.buffers.has('voiceFalsa');
-        if (hasVoice) {
-          this.playOneShot('voiceFalsa', { gain: 1.08, delay: 0.0 });
-          this.playOneShot('falsaHit', { gain: 0.95, delay: 0.63 });
-        } else {
-          this.playOneShot('falsaHit', { gain: 1.0, delay: 0.0 });
-          this.speakTTS('Falsa.');
-        }
+        this.stopBed(0.12);
+        this.stopAllOneShots();
+        await this.playOneShot('falsa', { gain: 1.08, expectedToken: token });
         break;
       }
       case 'BOTON_ROJO': {
         this.stopTTS();
-        this.stopBed(0.15);
-        this.playOneShot('botonRojoHit', { gain: 0.95 });
-        this.playOneShot('voiceBotonRojo', { gain: 1.05, delay: 0.32 });
+        this.stopBed(0.1);
+        this.stopAllOneShots();
+        await this.playOneShot('botonRojo', { gain: 1.05, expectedToken: token });
         break;
       }
       case 'LEVEL_COMPLETE': {
-        this.stopBed(0.35);
-        this.playOneShot('levelWin', { gain: 0.95 });
-        this.playOneShot('voiceNivelSuperado', { gain: 1.0, delay: 0.35 });
+        this.stopTTS();
+        this.stopBed(0.2);
+        this.stopAllOneShots();
+        await this.playOneShot('nivelSuperado', { gain: 1.0, expectedToken: token });
         break;
       }
       case 'APPLAUSE': {
-        this.playOneShot('applause', { gain: 0.9 });
+        await this.playOneShot('applause', { gain: 0.95, expectedToken: token });
         break;
       }
       case 'STOP_ALL': {
         this.stopTTS();
-        this.stopBed(0.3);
+        this.stopBed(0.25);
+        this.stopAllOneShots();
         break;
       }
       default: {
         if (AUDIO_MANIFEST[cueName]) {
-          this.playOneShot(cueName, { gain: 1.0 });
+          await this.playOneShot(cueName, { gain: 1.0, expectedToken: token });
         }
       }
     }
@@ -338,32 +407,6 @@ export class SoundEngine {
       } catch {
         // ignore
       }
-    }
-  }
-
-  playProceduralFallback(key) {
-    if (!this.ctx || this.config.muted) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.connect(g);
-    g.connect(this.masterGain);
-    if (key === 'verdadHit') {
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(523.25, now);
-      osc.frequency.exponentialRampToValueAtTime(1046.5, now + 0.18);
-      g.gain.setValueAtTime(0.25, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
-      osc.start(now);
-      osc.stop(now + 0.7);
-    } else if (key === 'falsaHit' || key === 'botonRojoHit') {
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(150, now);
-      osc.frequency.exponentialRampToValueAtTime(65, now + 0.45);
-      g.gain.setValueAtTime(0.22, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
-      osc.start(now);
-      osc.stop(now + 0.6);
     }
   }
 }

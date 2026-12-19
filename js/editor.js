@@ -682,15 +682,16 @@ export class EditorDialog {
     });
 
     const fsVoices = el('fieldset', { class: 'editor-fieldset' }, [
-      el('legend', { text: 'Voces del Polígrafo y Reemplazo Local' }),
+      el('legend', { text: 'Audios Originales del Programa y Reemplazo Local' }),
       voiceRows,
     ]);
 
     const sfxButtons = [
       ['Intro TV', 'INTRO'],
-      ['Pregunta Reveal', 'questionReveal'],
+      ['Pregunta Nivel 1', 'questionHit'],
       ['Suspenso', 'SUSPENSE'],
       ['VERDAD', 'VERDAD'],
+      ['Pregunta Final VERDAD', 'verdadFinal'],
       ['FALSA', 'FALSA'],
       ['Botón Rojo', 'BOTON_ROJO'],
       ['Nivel Superado', 'LEVEL_COMPLETE'],
@@ -699,7 +700,7 @@ export class EditorDialog {
     ];
 
     const fsSfx = el('fieldset', { class: 'editor-fieldset' }, [
-      el('legend', { text: 'Prueba de Efectos y Cues' }),
+      el('legend', { text: 'Prueba de Efectos y Cues Originales' }),
       el('div', { style: 'display:flex; flex-wrap:wrap; gap:8px;' },
         sfxButtons.map(([label, cue]) =>
           el('button', {

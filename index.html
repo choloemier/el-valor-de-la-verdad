@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>El Valor de la Verdad — Edición Fiesta &amp; TV</title>
-  <meta name="description" content="Juego web estilo El Valor de la Verdad con estética TV, sonidos de estudio, polígrafo en vivo, premios y preguntas editables, Botón Rojo y Consola de Producción.">
+  <title>El Valor de la Verdad</title>
+  <meta name="description" content="El Valor de la Verdad en tu pantalla: estética broadcast real, audios y voces originales del programa, Botón Rojo 3D, premios editables y Consola de Producción.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Montserrat:wght@600;700;800&family=Oswald:wght@600;700&display=swap" rel="stylesheet">
@@ -13,30 +13,34 @@
   <link rel="stylesheet" href="./styles/host.css">
 </head>
 <body>
-  <!-- MODO TV (Pantalla Principal) -->
-  <div id="tv-stage" class="tv-stage" data-screen="INTRO" data-calm="false">
+  <!-- ESCENARIO TV BROADCAST -->
+  <div id="tv-stage" class="tv-stage" data-screen="INTRO" data-calm="false" data-clean="false">
     <div class="stage-bg" aria-hidden="true"></div>
-    <div class="stage-grid" aria-hidden="true"></div>
-    <div class="stage-lasers" aria-hidden="true"></div>
+    <div class="stage-led-walls" aria-hidden="true"></div>
+    <div class="stage-beams" aria-hidden="true"></div>
     <div class="polygraph-layer" aria-hidden="true">
       <canvas id="polygraph-canvas"></canvas>
     </div>
-    <div class="stage-fog" aria-hidden="true"></div>
+    <div class="stage-floor" aria-hidden="true"></div>
 
-    <header class="tv-topbar">
-      <div class="tv-brand-mini">
-        <span class="brand-dot" aria-hidden="true"></span>
-        <span>El Valor de la Verdad</span>
+    <!-- Overlay minimalista de TV: mosca izquierda + utilidades discretas derecha -->
+    <div class="tv-overlay-hud">
+      <button type="button" id="btn-home-bug" class="tv-bug" title="Volver al inicio (Escalera con L)">
+        <span class="tv-bug-ring" aria-hidden="true">EV</span>
+        <span class="tv-bug-text">El Valor de la Verdad</span>
+      </button>
+
+      <div class="tv-corner-tools" aria-label="Controles del estudio">
+        <span id="audio-ready-indicator" class="tool-btn" style="cursor:default;" title="Estado de precarga de audios originales">
+          <span id="audio-ready-dot" class="audio-ready-dot" aria-hidden="true"></span>
+          <span id="audio-ready-text">Audio</span>
+        </span>
+        <button type="button" id="btn-mute" class="tool-btn" aria-pressed="false" title="Silenciar o activar audio (M)">🔊</button>
+        <button type="button" id="btn-dock" class="tool-btn" aria-pressed="false" title="Panel conductor (H)">🎛</button>
+        <button type="button" id="btn-editor" class="tool-btn" title="Configurar premios, preguntas y audios (E)">⚙</button>
+        <button type="button" id="btn-fullscreen" class="tool-btn" title="Pantalla completa">⛶</button>
       </div>
-      <div id="tv-badges" class="tv-badges" aria-live="polite"></div>
-      <div class="tv-quick-actions">
-        <button type="button" id="btn-mute" class="icon-btn" aria-pressed="false" title="Silenciar o activar audio (M)">🔊 Audio</button>
-        <button type="button" id="btn-calm" class="icon-btn" aria-pressed="false" title="Pausar animaciones de fondo">⏸ Calma</button>
-        <button type="button" id="btn-dock" class="icon-btn" aria-pressed="false" title="Mostrar/ocultar panel del conductor (H)">🎛 Conductor</button>
-        <button type="button" id="btn-editor" class="icon-btn" title="Configurar premios, preguntas y audio (E)">⚙ Editor</button>
-        <button type="button" id="btn-fullscreen" class="icon-btn" title="Pantalla completa">⛶</button>
-      </div>
-    </header>
+    </div>
 
     <main id="tv-screen-slot" class="tv-main"></main>
 
@@ -44,10 +48,10 @@
     <aside id="host-dock" class="host-dock" aria-label="Panel rápido del conductor" hidden></aside>
   </div>
 
-  <!-- MODO CONSOLA DE PRODUCCIÓN (?mode=host) -->
+  <!-- CONSOLA DE PRODUCCIÓN (?mode=host) -->
   <main id="host-console" class="host-console" hidden></main>
 
-  <!-- MODAL NATIVO DE CONFIGURACIÓN Y EDITOR -->
+  <!-- MODAL NATIVO DE CONFIGURACIÓN -->
   <dialog id="editor-dialog" closedby="any" aria-labelledby="editor-dialog-title">
     <div class="dialog-head">
       <h1 id="editor-dialog-title">Configuración del Show</h1>
@@ -60,7 +64,7 @@
       <button type="button" role="tab" class="tab-btn" aria-selected="true" aria-controls="tab-setup">Participante y Reglas</button>
       <button type="button" role="tab" class="tab-btn" aria-selected="false" aria-controls="tab-levels">Niveles y Premios</button>
       <button type="button" role="tab" class="tab-btn" aria-selected="false" aria-controls="tab-questions">Preguntas</button>
-      <button type="button" role="tab" class="tab-btn" aria-selected="false" aria-controls="tab-audio">Audio y Voces</button>
+      <button type="button" role="tab" class="tab-btn" aria-selected="false" aria-controls="tab-audio">Audio Original</button>
     </div>
 
     <div class="dialog-body">
@@ -73,7 +77,7 @@
     <div class="dialog-foot">
       <span style="font-size:0.78rem; color:var(--text-muted);">Todos los cambios se guardan automáticamente en tu navegador.</span>
       <form method="dialog">
-        <button type="submit" value="done" class="btn-tv btn-tv--blue" style="min-height:42px; padding:8px 20px; font-size:0.84rem;">Listo</button>
+        <button type="submit" value="done" class="btn-broadcast btn-broadcast--cyan" style="min-height:42px; padding:8px 24px; font-size:0.95rem;">Listo</button>
       </form>
     </div>
   </dialog>

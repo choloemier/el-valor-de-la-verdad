@@ -1,70 +1,52 @@
 /* =========================================================
-   EL VALOR DE LA VERDAD — Design Tokens & Broadcast Palette
-   Aesthetic: Panamericana TV 2025 + Classic Polygraph Ring
-   Split duotone: Electric Cyan Left + Crimson Red Right
+   EL VALOR DE LA VERDAD — Broadcast TV Design Tokens
+   Panamericana TV 2025 + Latina Classic Polygraph Aesthetic
    ========================================================= */
 
 :root {
-  /* Core Stage Blacks */
-  --bg-void: #03050a;
-  --bg-deep: #060913;
-  --bg-panel: rgba(8, 12, 24, 0.84);
-  --bg-panel-solid: #0b1020;
-  --bg-surface: rgba(255, 255, 255, 0.045);
-  --bg-surface-hover: rgba(255, 255, 255, 0.09);
+  /* Deep Studio Stage */
+  --bg-void: #020308;
+  --bg-studio: #04060f;
+  --bg-glass: rgba(6, 10, 22, 0.86);
+  --bg-panel-solid: #080d1b;
 
-  /* Broadcast Signature Duotone */
-  --ev-blue: #0099ff;
-  --ev-blue-bright: #33d6ff;
-  --ev-blue-deep: #04255c;
-  --ev-blue-glow: rgba(0, 153, 255, 0.42);
+  /* Signature Split Duotone Lighting */
+  --ev-cyan: #00aeff;
+  --ev-cyan-glow: rgba(0, 174, 255, 0.55);
+  --ev-blue-deep: #021c47;
 
-  --ev-red: #e50914;
-  --ev-red-bright: #ff2e3d;
-  --ev-red-deep: #5a0409;
-  --ev-red-glow: rgba(229, 9, 20, 0.48);
+  --ev-red: #ff1224;
+  --ev-red-core: #c4000f;
+  --ev-red-glow: rgba(255, 18, 36, 0.58);
+  --ev-red-deep: #3d0206;
 
-  /* Verdict Colors */
-  --ev-green: #00e676;
-  --ev-green-deep: #006b38;
-  --ev-green-glow: rgba(0, 230, 118, 0.5);
+  /* Verdict Spotlights */
+  --ev-green: #00f078;
+  --ev-green-deep: #004e27;
+  --ev-green-glow: rgba(0, 240, 120, 0.65);
 
-  --ev-gold: #ffd166;
+  /* Grand Prize Gold */
+  --ev-gold: #ffd45c;
+  --ev-gold-bright: #fff0a8;
   --ev-gold-deep: #9e6b00;
-  --ev-gold-glow: rgba(255, 209, 102, 0.35);
+  --ev-gold-glow: rgba(255, 212, 92, 0.45);
 
-  /* Neutrals & Metallic Chrome */
-  --text-primary: #f7f9fc;
-  --text-secondary: #b7c3d9;
-  --text-muted: #7888a6;
-  --border-subtle: rgba(255, 255, 255, 0.12);
-  --border-strong: rgba(255, 255, 255, 0.24);
-  --chrome-gradient: linear-gradient(180deg, #ffffff 0%, #dce6f5 52%, #92a4bf 100%);
+  /* Metallic Broadcast Chrome */
+  --text-primary: #ffffff;
+  --text-secondary: #c5d1e8;
+  --text-muted: #7f91b3;
+  --chrome-face: linear-gradient(180deg, #ffffff 0%, #e7eefb 42%, #9eb0cc 74%, #dce6f5 100%);
+  --chrome-border: rgba(255, 255, 255, 0.28);
+  --bevel-cut: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
+  --bevel-cut-sm: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
 
   /* Typography */
-  --font-display: 'Oswald', 'Montserrat', 'Arial Narrow', Impact, sans-serif;
-  --font-heading: 'Montserrat', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --font-body: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-display: 'Oswald', 'Arial Narrow', Impact, sans-serif;
+  --font-broadcast: 'Montserrat', 'Segoe UI', system-ui, sans-serif;
+  --font-body: 'Inter', 'Segoe UI', system-ui, sans-serif;
 
-  /* Spacing & Radii */
-  --radius-sm: 8px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
-  --radius-xl: 28px;
-  --radius-pill: 999px;
-
-  /* Shadows */
-  --shadow-card: 0 24px 64px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  --shadow-btn: 0 10px 28px rgba(0, 0, 0, 0.45);
-
-  /* Transitions */
-  --ease-broadcast: cubic-bezier(0.16, 1, 0.3, 1);
-  --t-fast: 160ms;
-  --t-med: 320ms;
-  --t-slow: 600ms;
-
-  /* Safe focus indicator */
-  --focus-ring: 0 0 0 3px #03050a, 0 0 0 6px var(--ev-blue-bright);
+  /* Timing */
+  --ease-tv: cubic-bezier(0.16, 1, 0.3, 1);
 
   color-scheme: dark;
 }
@@ -84,7 +66,7 @@ body {
   color: var(--text-primary);
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
+  overflow-x: hidden;
 }
 
 button,
@@ -104,8 +86,8 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 [tabindex="-1"]:focus-visible {
-  outline: 3px solid var(--ev-blue-bright);
-  outline-offset: 2px;
+  outline: 2px solid var(--ev-cyan);
+  outline-offset: 3px;
 }
 
 .visually-hidden {
@@ -120,7 +102,6 @@ textarea:focus-visible,
   white-space: nowrap;
 }
 
-/* Reduced motion for View Transitions */
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
   ::view-transition-old(*),
