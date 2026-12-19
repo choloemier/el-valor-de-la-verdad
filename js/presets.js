@@ -5,12 +5,18 @@
  */
 
 export const DEFAULT_AUDIO_CONFIG = {
-  musicVolume: 0.55,
-  sfxVolume: 0.85,
-  voiceVolume: 0.95,
+  musicVolume: 0.72,
+  sfxVolume: 0.95,
+  voiceVolume: 1.0,
   muted: false,
-  readQuestionsTTS: false,
-  suspenseAutoRevealSec: 0, // 0 = manual (conductor presiona V / F o según polígrafo)
+  readQuestionsTTS: true,
+  announceContestantTTS: true,
+  presenterVoiceName: '', // '' = auto-selección de voz masculina española
+  presenterPitch: 0.82,
+  presenterRate: 0.90,
+  fishApiKey: '',
+  fishVoiceId: '',
+  suspenseAutoRevealSec: 0,
   suspenseBeforeVerdictSec: 6.5, // "La respuesta es..." (~3s) + latido de suspenso (~3.5s) antes de revelar
   usePolygraphOnReveal: true,
 };

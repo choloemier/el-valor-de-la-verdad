@@ -135,27 +135,38 @@ class App {
   // ---- SHOW ACTIONS ----
   startShow() {
     this.unlockAudio();
+    const contestant = (this.store.state.contestant || '').trim() || 'Invitado Estrella';
+    const opts = { contestant };
     this.store.update((s) => {
+      s.contestant = contestant;
       s.screen = 'LADDER';
       s.statusMessage = '';
-    }, { audioCue: { cue: 'INTRO', opts: {} } });
-    if (!this.isHostMode) this.sound.playCue('INTRO');
+    }, { audioCue: { cue: 'INTRO', opts } });
+    if (!this.isHostMode) this.sound.playCue('INTRO', opts);
   }
 
   showLadder() {
     this.store.update((s) => { s.screen = 'LADDER'; });
   }
 
-  showCurrentQuestion() {
-    clearTimeout(this.suspenseTimer);
+  getQuestionCueOpts() {
     const s = this.store.state;
     const info = getLevelInfoForQuestion(s, s.currentQuestionIndex);
     const q = getCurrentQuestion(s);
-    const cueOpts = {
+    return {
       bedTier: info?.level?.bedTier || Math.min(6, (info?.levelIndex || 0) + 1),
       isFinal: !!info?.isFinalQuestion && !s.isUsingSpare,
+      isSpare: !!s.isUsingSpare,
+      questionNum: Math.min(s.currentQuestionIndex + 1, getTotalQuestions(s)),
+      prizeText: formatPrize(info?.level),
+      contestant: (s.contestant || '').trim(),
       questionText: q.text,
     };
+  }
+
+  showCurrentQuestion() {
+    clearTimeout(this.suspenseTimer);
+    const cueOpts = this.getQuestionCueOpts();
     this.unlockAudio();
     this.store.update((st) => {
       st.screen = 'QUESTION';
@@ -164,12 +175,20 @@ class App {
     if (!this.isHostMode) this.sound.playCue('QUESTION', cueOpts);
   }
 
-  lockAnswer(answer) {
-    if (!['SI', 'NO'].includes(answer)) return;
+  readCurrentQuestion() {
+    this.emitAudio('READ_QUESTION', this.getQuestionCueOpts());
+  }
+
+  announceContestant() {
+    const contestant = (this.store.state.contestant || '').trim() || 'Invitado Estrella';
+    this.emitAudio('ANNOUNCE_PLAYER', { contestant });
+  }
+
+  discoverAnswer() {
     clearTimeout(this.suspenseTimer);
     this.unlockAudio();
     this.store.update((s) => {
-      s.activeAnswer = answer;
+      s.activeAnswer = null;
       s.screen = 'SUSPENSE';
     }, { audioCue: { cue: 'SUSPENSE', opts: {} } });
     if (!this.isHostMode) {
@@ -181,12 +200,11 @@ class App {
 
     const s = this.store.state;
     const q = getCurrentQuestion(s);
-    if (s.audio.usePolygraphOnReveal && q.truth && q.truth !== 'manual') {
+    if (s.audio.usePolygraphOnReveal && (q.truth === 'VERDAD' || q.truth === 'FALSA')) {
       const delayMs = Math.max(1500, (Number(s.audio.suspenseBeforeVerdictSec) || 6.5) * 1000);
-      const verdict = q.truth === 'VERDAD' ? 'VERDAD' : (answer === q.truth ? 'VERDAD' : 'FALSA');
       this.suspenseTimer = setTimeout(() => {
         if (this.store.state.screen === 'SUSPENSE') {
-          this.revealVerdict(verdict);
+          this.revealVerdict(q.truth);
         }
       }, delayMs);
     }
@@ -400,14 +418,13 @@ class App {
         e.preventDefault();
         if (s.screen === 'INTRO') this.startShow();
         else if (s.screen === 'LADDER') this.showCurrentQuestion();
+        else if (s.screen === 'QUESTION') this.discoverAnswer();
         else if (s.screen === 'VERDICT_TRUE') this.advanceAfterTruth();
         else if (s.screen === 'VERDICT_FALSE') this.showFinaleAfterFalse();
         else if (s.screen === 'RED_BUTTON') this.enterSpareQuestion();
         else if (s.screen === 'LEVEL_COMPLETE') this.continueNextLevel();
-      } else if (key === 's' || key === '1') {
-        if (s.screen === 'QUESTION') this.lockAnswer('SI');
-      } else if (key === 'n' || key === '2') {
-        if (s.screen === 'QUESTION') this.lockAnswer('NO');
+      } else if (key === 'q') {
+        if (s.screen === 'QUESTION') this.readCurrentQuestion();
       } else if (key === 'v') {
         if (s.screen === 'QUESTION' || s.screen === 'SUSPENSE') this.revealVerdict('VERDAD');
       } else if (key === 'f') {
@@ -415,10 +432,7 @@ class App {
       } else if (key === 'b') {
         if (s.screen === 'QUESTION' || s.screen === 'SUSPENSE') this.pressRedButton();
       } else if (key === 'r') {
-        if (s.screen === 'QUESTION' || s.screen === 'SUSPENSE') {
-          this.store.update((st) => { st.screen = 'SUSPENSE'; }, { audioCue: { cue: 'SUSPENSE', opts: {} } });
-          if (!this.isHostMode) this.sound.playCue('SUSPENSE');
-        }
+        if (s.screen === 'QUESTION' || s.screen === 'SUSPENSE') this.discoverAnswer();
       } else if (key === 'l') {
         this.showLadder();
       } else if (key === 'p') {
@@ -503,6 +517,26 @@ class App {
 
   buildIntroScreen(s) {
     const topPrize = s.levels[s.levels.length - 1];
+    const nameInput = el('input', {
+      type: 'text',
+      id: 'intro-contestant-input',
+      class: 'lower-third-input',
+      value: s.contestant || '',
+      placeholder: 'ESCRIBE TU NOMBRE',
+      maxlength: '48',
+      'aria-label': 'Nombre del participante en el sillón rojo',
+      oninput: (e) => {
+        // Save silently without re-rendering so input focus stays intact while typing
+        this.store.state.contestant = e.target.value;
+        this.store.save(true);
+      },
+      onkeydown: (e) => {
+        if (e.key === 'Enter' && !e.isComposing) {
+          e.preventDefault();
+          this.startShow();
+        }
+      },
+    });
     return el('section', { class: 'screen', tabindex: '-1', 'aria-label': 'Inicio del programa' }, [
       el('div', { class: 'emblem-stage' }, [
         el('div', { class: 'emblem-outer-halo' }),
@@ -517,11 +551,14 @@ class App {
       ]),
       el('div', { class: 'lower-third-plate' }, [
         el('span', { class: 'lower-third-eyebrow', text: 'En el sillón rojo' }),
-        el('span', { class: 'lower-third-name', text: s.contestant || 'Invitado Estrella' }),
+        nameInput,
         el('span', { class: 'lower-third-prize', text: `Premio mayor: ${formatPrize(topPrize)} · ${getTotalQuestions(s)} preguntas` }),
+        el('span', { class: 'lower-third-hint', text: 'Escribe el nombre · el presentador lo anunciará al iniciar' }),
       ]),
       el('button', { type: 'button', class: 'btn-broadcast btn-broadcast--red', text: '▶ Comenzar Programa', onclick: () => this.startShow() }),
       el('div', { class: 'subtle-links' }, [
+        el('button', { type: 'button', class: 'link-btn', text: '🎤 Probar nombre', onclick: () => this.announceContestant() }),
+        el('span', { text: '·' }),
         el('button', { type: 'button', class: 'link-btn', text: '⚙ Premios y preguntas', onclick: () => this.editor.open('tab-levels') }),
         el('span', { text: '·' }),
         el('button', { type: 'button', class: 'link-btn', text: '📺 Consola producción', onclick: () => this.openHostWindow() }),
@@ -596,10 +633,12 @@ class App {
         el('h1', { class: 'question-text', text: q.text }),
       ]),
       el('div', { class: 'question-console-row' }, [
-        el('div', { class: 'answer-podium' }, [
-          el('button', { type: 'button', class: 'podium-btn podium-btn--si', text: 'SÍ', onclick: () => this.lockAnswer('SI') }),
-          el('button', { type: 'button', class: 'podium-btn podium-btn--no', text: 'NO', onclick: () => this.lockAnswer('NO') }),
-        ]),
+        el('button', {
+          type: 'button',
+          class: 'discover-btn',
+          text: '▶ Descubrir Respuesta',
+          onclick: () => this.discoverAnswer(),
+        }),
         el('div', { class: 'red-button-unit' }, [
           el('button', {
             type: 'button',
@@ -613,6 +652,8 @@ class App {
         ]),
       ]),
       el('div', { class: 'subtle-links judge-controls' }, [
+        el('button', { type: 'button', class: 'link-btn', text: '🔊 Leer pregunta (Q)', onclick: () => this.readCurrentQuestion() }),
+        el('span', { text: '·' }),
         el('button', { type: 'button', class: 'link-btn', text: 'Ver escalera (L)', onclick: () => this.showLadder() }),
         el('span', { text: '·' }),
         el('button', { type: 'button', class: 'link-btn', text: 'Ocultar controles (T)', onclick: () => this.toggleCleanMode() }),
@@ -622,14 +663,15 @@ class App {
 
   buildSuspenseScreen(s) {
     const q = getCurrentQuestion(s);
+    const isManual = q.truth === 'manual' || !s.audio.usePolygraphOnReveal;
     return el('section', { class: 'screen', tabindex: '-1', 'aria-label': 'Suspenso del polígrafo' }, [
       el('div', { class: 'suspense-caption', text: 'La respuesta es...' }),
       el('p', { class: 'suspense-q-recall', text: q.text }),
-      el('div', { class: 'suspense-lock-plate', text: s.activeAnswer || '?' }),
-      el('div', { class: 'cta-row judge-controls' }, [
-        el('button', { type: 'button', class: 'btn-broadcast btn-broadcast--green', text: '✓ Verdad (V)', onclick: () => this.revealVerdict('VERDAD') }),
-        el('button', { type: 'button', class: 'btn-broadcast btn-broadcast--red', text: '✕ Falsa (F)', onclick: () => this.revealVerdict('FALSA') }),
+      el('div', { class: 'polygraph-core', role: 'status', 'aria-live': 'polite' }, [
+        el('div', { class: 'polygraph-core-ring', 'aria-hidden': 'true' }),
+        el('span', { class: 'polygraph-core-text', text: 'Analizando' }),
       ]),
+      isManual ? el('div', { class: 'subtle-links judge-controls', text: 'Modo manual: pulsa V (Verdad) o F (Falsa) en tu teclado' }) : null,
     ]);
   }
 
@@ -640,7 +682,7 @@ class App {
       : (info?.isLastInLevel ? `★ Superar ${info.level.name}` : 'Siguiente Pregunta →');
     return el('section', { class: 'screen', tabindex: '-1', 'aria-label': 'Veredicto: Verdad' }, [
       el('h1', { class: 'verdict-massive verdict-massive--true', text: 'VERDAD' }),
-      el('div', { class: 'verdict-band', text: `${s.contestant} respondió "${s.activeAnswer || '—'}" con la verdad` }),
+      el('div', { class: 'verdict-band', text: `${s.contestant || 'El participante'} dijo la verdad` }),
       el('div', { class: 'cta-row' }, [
         el('button', { type: 'button', class: 'btn-broadcast btn-broadcast--green', text: nextLabel, onclick: () => this.advanceAfterTruth() }),
       ]),
@@ -651,7 +693,7 @@ class App {
     return el('section', { class: 'screen', tabindex: '-1', 'aria-label': 'Veredicto: Falsa' }, [
       el('h1', { class: 'verdict-massive verdict-massive--false', text: 'FALSA' }),
       el('div', { class: 'verdict-band' }, [
-        `${s.contestant} mintió y pierde el acumulado.`,
+        `${s.contestant || 'El participante'} mintió y pierde el acumulado.`,
         s.finalPenalty ? el('div', { style: 'margin-top:6px; color:var(--ev-gold);', text: `Castigo: ${s.finalPenalty}` }) : null,
       ]),
       el('div', { class: 'cta-row' }, [
@@ -737,9 +779,9 @@ class App {
 
     const q = getCurrentQuestion(s);
     const truthLabel = q.truth === 'VERDAD'
-      ? 'Auto: siempre VERDAD (pulsa F en suspenso para forzar FALSA)'
-      : (q.truth === 'SI' ? 'Polígrafo secreto: VERDAD = SÍ'
-        : (q.truth === 'NO' ? 'Polígrafo secreto: VERDAD = NO' : 'Modo Manual (tú decides V / F)'));
+      ? 'Auto: VERDAD (pulsa F en suspenso para forzar FALSA)'
+      : (q.truth === 'FALSA' ? 'Auto: FALSA (pulsa V en suspenso para forzar VERDAD)'
+        : 'Modo Manual (tú decides V / F)');
 
     this.dockEl.replaceChildren(
       el('div', { class: 'host-dock-header' }, [
@@ -748,22 +790,23 @@ class App {
       ]),
       el('div', { class: 'secret-truth-pill', text: truthLabel }),
       el('div', { class: 'dock-section' }, [
-        el('span', { class: 'dock-section-label', text: 'Respuesta & Veredicto' }),
+        el('span', { class: 'dock-section-label', text: 'Acciones en Vivo' }),
+        el('button', { type: 'button', class: 'h-btn h-btn--blue', text: '▶ Descubrir Respuesta (Space)', onclick: () => this.discoverAnswer() }),
         el('div', { class: 'dock-grid' }, [
-          el('button', { type: 'button', class: 'h-btn h-btn--blue', text: 'SÍ (S)', onclick: () => this.lockAnswer('SI') }),
-          el('button', { type: 'button', class: 'h-btn h-btn--red', text: 'NO (N)', onclick: () => this.lockAnswer('NO') }),
-          el('button', { type: 'button', class: 'h-btn h-btn--green', text: 'VERDAD (V)', onclick: () => this.revealVerdict('VERDAD') }),
-          el('button', { type: 'button', class: 'h-btn h-btn--red', text: 'FALSA (F)', onclick: () => this.revealVerdict('FALSA') }),
-        ]),
-        el('div', { class: 'dock-grid' }, [
+          el('button', { type: 'button', class: 'h-btn h-btn--green', text: 'Forzar VERDAD (V)', onclick: () => this.revealVerdict('VERDAD') }),
+          el('button', { type: 'button', class: 'h-btn h-btn--red', text: 'Forzar FALSA (F)', onclick: () => this.revealVerdict('FALSA') }),
           el('button', { type: 'button', class: 'h-btn h-btn--gold', text: 'Botón Rojo (B)', onclick: () => this.pressRedButton() }),
           el('button', { type: 'button', class: 'h-btn', text: 'Escalera (L)', onclick: () => this.showLadder() }),
         ]),
       ]),
       el('div', { class: 'dock-section' }, [
-        el('span', { class: 'dock-section-label', text: 'Audios Originales' }),
+        el('span', { class: 'dock-section-label', text: 'Voz Presentador & Audios' }),
+        el('div', { class: 'dock-grid' }, [
+          el('button', { type: 'button', class: 'h-btn', text: '🎤 Anunciar Nombre', onclick: () => this.announceContestant() }),
+          el('button', { type: 'button', class: 'h-btn', text: '🔊 Leer Pregunta (Q)', onclick: () => this.readCurrentQuestion() }),
+        ]),
         el('div', { class: 'dock-grid-3' }, [
-          el('button', { type: 'button', class: 'h-btn', text: 'Intro', onclick: () => this.emitAudio('INTRO') }),
+          el('button', { type: 'button', class: 'h-btn', text: 'Intro', onclick: () => this.emitAudio('INTRO', { contestant: s.contestant }) }),
           el('button', { type: 'button', class: 'h-btn', text: 'Suspenso', onclick: () => this.emitAudio('SUSPENSE') }),
           el('button', { type: 'button', class: 'h-btn', text: 'Aplauso', onclick: () => this.emitAudio('APPLAUSE') }),
         ]),
@@ -784,9 +827,9 @@ class App {
     const info = getLevelInfoForQuestion(s, s.currentQuestionIndex);
     const redLeft = Math.max(0, s.redButtonsMax - s.redButtonsUsed);
     const truthHint = q.truth === 'VERDAD'
-      ? 'AUTO: SIEMPRE VERDAD (pulsa F en suspenso para forzar FALSA)'
-      : (q.truth === 'SI' ? 'POLÍGRAFO: VERDAD = SÍ'
-        : (q.truth === 'NO' ? 'POLÍGRAFO: VERDAD = NO' : 'POLÍGRAFO: MODO MANUAL'));
+      ? 'AUTO: VERDAD (pulsa F para forzar FALSA)'
+      : (q.truth === 'FALSA' ? 'AUTO: FALSA (pulsa V para forzar VERDAD)'
+        : 'POLÍGRAFO: MODO MANUAL');
 
     this.hostRoot.replaceChildren(
       el('div', { class: 'host-shell' }, [
@@ -814,10 +857,10 @@ class App {
             el('div', { class: 'dock-grid' }, [
               el('button', { type: 'button', class: 'h-btn h-btn--blue', text: '1. Mostrar Escalera', onclick: () => this.showLadder() }),
               el('button', { type: 'button', class: 'h-btn h-btn--blue', text: '2. Mostrar Pregunta', onclick: () => this.showCurrentQuestion() }),
-              el('button', { type: 'button', class: 'h-btn', text: 'Marcar SÍ + Suspenso', onclick: () => this.lockAnswer('SI') }),
-              el('button', { type: 'button', class: 'h-btn', text: 'Marcar NO + Suspenso', onclick: () => this.lockAnswer('NO') }),
-              el('button', { type: 'button', class: 'h-btn h-btn--green', text: '✓ Revelar VERDAD (V)', onclick: () => this.revealVerdict('VERDAD') }),
-              el('button', { type: 'button', class: 'h-btn h-btn--red', text: '✕ Revelar FALSA (F)', onclick: () => this.revealVerdict('FALSA') }),
+              el('button', { type: 'button', class: 'h-btn h-btn--gold', text: '▶ Descubrir Respuesta', onclick: () => this.discoverAnswer() }),
+              el('button', { type: 'button', class: 'h-btn', text: '🔊 Leer Pregunta (Q)', onclick: () => this.readCurrentQuestion() }),
+              el('button', { type: 'button', class: 'h-btn h-btn--green', text: '✓ Forzar VERDAD (V)', onclick: () => this.revealVerdict('VERDAD') }),
+              el('button', { type: 'button', class: 'h-btn h-btn--red', text: '✕ Forzar FALSA (F)', onclick: () => this.revealVerdict('FALSA') }),
               el('button', { type: 'button', class: 'h-btn h-btn--gold', text: `🔴 Botón Rojo (${redLeft})`, onclick: () => this.pressRedButton() }),
               el('button', {
                 type: 'button',
@@ -840,7 +883,8 @@ class App {
           el('section', { class: 'host-card' }, [
             el('h2', { text: 'Soundboard Original TV' }),
             el('div', { class: 'dock-grid' }, [
-              el('button', { type: 'button', class: 'h-btn', text: '🎬 Intro Original', onclick: () => this.emitAudio('INTRO') }),
+              el('button', { type: 'button', class: 'h-btn', text: '🎬 Intro Original', onclick: () => this.emitAudio('INTRO', { contestant: s.contestant }) }),
+              el('button', { type: 'button', class: 'h-btn', text: '🎤 Anunciar Nombre', onclick: () => this.announceContestant() }),
               el('button', { type: 'button', class: 'h-btn', text: '💓 La Respuesta Es...', onclick: () => this.emitAudio('SUSPENSE') }),
               el('button', { type: 'button', class: 'h-btn h-btn--green', text: 'Verdad Original', onclick: () => this.emitAudio('VERDAD') }),
               el('button', { type: 'button', class: 'h-btn h-btn--red', text: 'Falsa Original', onclick: () => this.emitAudio('FALSA') }),
@@ -851,11 +895,10 @@ class App {
             ]),
             el('h2', { style: 'margin-top:8px;', text: 'Atajos de teclado' }),
             el('div', { class: 'shortcuts-list' }, [
-              el('span', {}, [el('kbd', { text: 'Space' }), 'Avanzar']),
-              el('span', {}, [el('kbd', { text: 'S / 1' }), 'Marcar SÍ']),
-              el('span', {}, [el('kbd', { text: 'N / 2' }), 'Marcar NO']),
-              el('span', {}, [el('kbd', { text: 'V' }), 'VERDAD']),
-              el('span', {}, [el('kbd', { text: 'F' }), 'FALSA']),
+              el('span', {}, [el('kbd', { text: 'Space' }), 'Avanzar / Descubrir']),
+              el('span', {}, [el('kbd', { text: 'Q' }), 'Leer pregunta']),
+              el('span', {}, [el('kbd', { text: 'V' }), 'Forzar VERDAD']),
+              el('span', {}, [el('kbd', { text: 'F' }), 'Forzar FALSA']),
               el('span', {}, [el('kbd', { text: 'B' }), 'Botón Rojo']),
               el('span', {}, [el('kbd', { text: 'R' }), 'Suspenso']),
               el('span', {}, [el('kbd', { text: 'L' }), 'Escalera']),

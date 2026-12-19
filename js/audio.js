@@ -7,7 +7,7 @@
  */
 
 const AUDIO_MANIFEST = {
-  intro: { url: './assets/audio/evdlv-intro.mp3', bus: 'sfx', loop: false },
+  intro: { url: './assets/audio/evdlv-intro.mp3', bus: 'music', loop: false },
   bed1: { url: './assets/audio/evdlv-bed-1.mp3', bus: 'music', loop: true },
   bed2: { url: './assets/audio/evdlv-bed-2.mp3', bus: 'music', loop: true },
   bed3: { url: './assets/audio/evdlv-bed-3.mp3', bus: 'music', loop: true },
@@ -54,13 +54,22 @@ export class SoundEngine {
     this.cueToken = 0;
     this.bedToken = 0;
     this.suspenseFollowTimer = null;
+    this.ttsAudioEl = null;
+    this.ttsTimer = null;
+    this.isDucking = false;
     this.readyListeners = new Set();
     this.config = {
       musicVolume: 0.72,
       sfxVolume: 0.95,
       voiceVolume: 1.0,
       muted: false,
-      readQuestionsTTS: false,
+      readQuestionsTTS: true,
+      announceContestantTTS: true,
+      presenterVoiceName: '',
+      presenterPitch: 0.82,
+      presenterRate: 0.90,
+      fishApiKey: '',
+      fishVoiceId: '',
     };
     // Prefetch all original MP3 bytes immediately (doesn't require user gesture!)
     this.prefetchAllBytes();
@@ -121,10 +130,23 @@ export class SoundEngine {
   applyVolumes() {
     if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
+    const musicTarget = this.isDucking ? this.config.musicVolume * 0.22 : this.config.musicVolume;
     this.masterGain.gain.setTargetAtTime(this.config.muted ? 0 : 1, now, 0.03);
-    this.buses.music?.gain.setTargetAtTime(this.config.musicVolume, now, 0.03);
+    this.buses.music?.gain.setTargetAtTime(musicTarget, now, 0.08);
     this.buses.sfx?.gain.setTargetAtTime(this.config.sfxVolume, now, 0.03);
     this.buses.voice?.gain.setTargetAtTime(this.config.voiceVolume, now, 0.03);
+  }
+
+  duckMusic(level = 0.22) {
+    this.isDucking = true;
+    if (!this.ctx || !this.buses.music) return;
+    this.buses.music.gain.setTargetAtTime(this.config.musicVolume * level, this.ctx.currentTime, 0.08);
+  }
+
+  restoreMusic() {
+    this.isDucking = false;
+    if (!this.ctx || !this.buses.music) return;
+    this.buses.music.gain.setTargetAtTime(this.config.musicVolume, this.ctx.currentTime, 0.28);
   }
 
   updateConfig(nextConfig) {
@@ -300,6 +322,23 @@ export class SoundEngine {
         this.stopBed(0.15);
         this.stopAllOneShots();
         await this.playOneShot('intro', { gain: 1.0, expectedToken: token });
+        if (this.config.announceContestantTTS && opts.contestant && token === this.cueToken) {
+          const name = String(opts.contestant).trim();
+          if (name) {
+            this.ttsTimer = setTimeout(() => {
+              if (token === this.cueToken) {
+                this.speakPresenter(`Esta noche, en el sillón rojo... ${name}.`);
+              }
+            }, 6300);
+          }
+        }
+        break;
+      }
+      case 'ANNOUNCE_PLAYER': {
+        const name = String(opts.contestant || '').trim();
+        if (name) {
+          this.speakPresenter(`Esta noche, en el sillón rojo... ${name}.`);
+        }
         break;
       }
       case 'QUESTION': {
@@ -310,13 +349,21 @@ export class SoundEngine {
         this.playOneShot('questionHit', { gain: 0.9, expectedToken: token });
         await this.startBed(bedKey, 0.75);
         if (this.config.readQuestionsTTS && opts.questionText && token === this.cueToken) {
-          this.suspenseFollowTimer = setTimeout(() => {
-            if (token === this.cueToken) this.speakTTS(opts.questionText);
-          }, 1200);
+          const line = this.buildQuestionSpeech(opts);
+          this.ttsTimer = setTimeout(() => {
+            if (token === this.cueToken) this.speakPresenter(line);
+          }, 950);
+        }
+        break;
+      }
+      case 'READ_QUESTION': {
+        if (opts.questionText) {
+          this.speakPresenter(this.buildQuestionSpeech(opts));
         }
         break;
       }
       case 'ANSWER_LOCK': {
+        this.stopTTS();
         await this.playOneShot('answerLock', { gain: 0.9, expectedToken: token });
         break;
       }
@@ -382,25 +429,138 @@ export class SoundEngine {
     }
   }
 
-  speakTTS(text) {
-    if (!('speechSynthesis' in window) || this.config.muted) return;
+  buildQuestionSpeech(opts) {
+    const qText = String(opts.questionText || '').trim();
+    const who = String(opts.contestant || '').trim();
+    const whoPart = who ? `${who}... ` : '';
+    if (opts.isSpare) {
+      return `Pregunta de repuesto. ${whoPart}${qText}`;
+    }
+    if (opts.isFinal) {
+      const prize = opts.prizeText ? `, por ${opts.prizeText}` : '';
+      return `Pregunta final${prize}. ${whoPart}${qText}`;
+    }
+    if (opts.questionNum) {
+      return `Pregunta número ${opts.questionNum}. ${whoPart}${qText}`;
+    }
+    return `${whoPart}${qText}`;
+  }
+
+  getSpanishVoices() {
+    if (!('speechSynthesis' in window)) return [];
+    const all = window.speechSynthesis.getVoices() || [];
+    return all.filter((v) => v.lang && v.lang.toLowerCase().startsWith('es'));
+  }
+
+  pickPresenterVoice() {
+    const voices = this.getSpanishVoices();
+    if (!voices.length) return null;
+    if (this.config.presenterVoiceName) {
+      const exact = voices.find((v) => v.name === this.config.presenterVoiceName);
+      if (exact) return exact;
+    }
+    const maleHint = /(raul|jorge|alonso|emilio|pablo|diego|carlos|antonio|juan|dario|gerardo|andres|tomas|mateo|fernando|rodrigo|miguel|alvaro|enrique|male|hombre)/i;
+    const latamHint = /es[-_](PE|MX|419|US|AR|CO|CL|VE|EC)/i;
+    return (
+      voices.find((v) => latamHint.test(v.lang) && maleHint.test(v.name)) ||
+      voices.find((v) => maleHint.test(v.name)) ||
+      voices.find((v) => latamHint.test(v.lang)) ||
+      voices[0]
+    );
+  }
+
+  async speakPresenter(text, { onEnd = null } = {}) {
+    const clean = String(text || '').trim();
+    if (!clean || this.config.muted) return;
+    this.stopTTS();
+    this.duckMusic(0.22);
+
+    // Optional direct Fish Audio API (only if user configured their own key + voice ID locally)
+    if (this.config.fishApiKey && this.config.fishVoiceId) {
+      try {
+        const ctrl = new AbortController();
+        const tId = setTimeout(() => ctrl.abort(), 7000);
+        const res = await fetch('https://api.fish.audio/v1/tts', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${this.config.fishApiKey.trim()}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            text: clean,
+            reference_id: this.config.fishVoiceId.trim(),
+            format: 'mp3',
+          }),
+          signal: ctrl.signal,
+        });
+        clearTimeout(tId);
+        if (!res.ok) throw new Error(`Fish HTTP ${res.status}`);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        audio.volume = Math.max(0, Math.min(1, this.config.voiceVolume));
+        this.ttsAudioEl = audio;
+        const done = () => {
+          URL.revokeObjectURL(url);
+          if (this.ttsAudioEl === audio) this.ttsAudioEl = null;
+          this.restoreMusic();
+          onEnd?.();
+        };
+        audio.onended = done;
+        audio.onerror = done;
+        await audio.play();
+        return;
+      } catch (err) {
+        console.warn('[Presenter TTS] Fish Audio API fallback to browser voice:', err);
+      }
+    }
+
+    this.speakTTS(clean, { onEnd });
+  }
+
+  speakTTS(text, { onEnd = null } = {}) {
+    if (!('speechSynthesis' in window) || this.config.muted) {
+      this.restoreMusic();
+      onEnd?.();
+      return;
+    }
     try {
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'es-PE';
-      u.rate = 0.92;
-      u.pitch = 0.95;
+      const voice = this.pickPresenterVoice();
+      if (voice) {
+        u.voice = voice;
+        u.lang = voice.lang;
+      } else {
+        u.lang = 'es-PE';
+      }
+      u.rate = Math.max(0.65, Math.min(1.25, Number(this.config.presenterRate) || 0.9));
+      u.pitch = Math.max(0.5, Math.min(1.3, Number(this.config.presenterPitch) || 0.82));
       u.volume = Math.max(0, Math.min(1, this.config.voiceVolume));
-      const voices = window.speechSynthesis.getVoices();
-      const esVoice = voices.find((v) => /es[-_](PE|MX|419|US|AR|CO)/i.test(v.lang)) || voices.find((v) => v.lang.startsWith('es'));
-      if (esVoice) u.voice = esVoice;
+      const finish = () => {
+        this.restoreMusic();
+        onEnd?.();
+      };
+      u.onend = finish;
+      u.onerror = finish;
       window.speechSynthesis.speak(u);
     } catch {
-      // ignore speech errors
+      this.restoreMusic();
+      onEnd?.();
     }
   }
 
   stopTTS() {
+    clearTimeout(this.ttsTimer);
+    if (this.ttsAudioEl) {
+      try {
+        this.ttsAudioEl.pause();
+        this.ttsAudioEl.currentTime = 0;
+      } catch {
+        // ignore
+      }
+      this.ttsAudioEl = null;
+    }
     if ('speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
@@ -408,6 +568,7 @@ export class SoundEngine {
         // ignore
       }
     }
+    this.restoreMusic();
   }
 }
 

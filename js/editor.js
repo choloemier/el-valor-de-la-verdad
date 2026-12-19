@@ -174,16 +174,31 @@ export class EditorDialog {
           (() => {
             const cb = el('input', {
               type: 'checkbox',
+              id: 'ed-announce-name',
+              onchange: (e) => {
+                this.store.update((st) => { st.audio.announceContestantTTS = e.target.checked; });
+                this.sound.updateConfig({ announceContestantTTS: e.target.checked });
+              },
+            });
+            cb.checked = s.audio.announceContestantTTS !== false;
+            return cb;
+          })(),
+          'Anunciar el nombre del participante al iniciar (voz presentador)',
+        ]),
+        el('label', { style: 'display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-size:0.88rem;' }, [
+          (() => {
+            const cb = el('input', {
+              type: 'checkbox',
               id: 'ed-tts',
               onchange: (e) => {
                 this.store.update((st) => { st.audio.readQuestionsTTS = e.target.checked; });
                 this.sound.updateConfig({ readQuestionsTTS: e.target.checked });
               },
             });
-            cb.checked = !!s.audio.readQuestionsTTS;
+            cb.checked = s.audio.readQuestionsTTS !== false;
             return cb;
           })(),
-          'Leer las preguntas en voz alta (TTS del navegador)',
+          'Leer las preguntas en voz alta (voz presentador)',
         ]),
       ]),
     ]);
@@ -578,15 +593,14 @@ export class EditorDialog {
 
   buildTruthSelect(current, onChange) {
     const sel = el('select', {
-      'aria-label': 'Respuesta del polígrafo',
+      'aria-label': 'Veredicto del polígrafo',
       onchange: (e) => onChange(e.target.value),
     }, [
-      el('option', { value: 'VERDAD', text: 'Siempre VERDAD (auto)' }),
-      el('option', { value: 'SI', text: 'Verdad = SÍ' }),
-      el('option', { value: 'NO', text: 'Verdad = NO' }),
-      el('option', { value: 'manual', text: 'Manual (vivo)' }),
+      el('option', { value: 'VERDAD', text: 'VERDAD (auto)' }),
+      el('option', { value: 'FALSA', text: 'FALSA (auto)' }),
+      el('option', { value: 'manual', text: 'Manual (V / F)' }),
     ]);
-    sel.value = current || 'VERDAD';
+    sel.value = ['VERDAD', 'FALSA', 'manual'].includes(current) ? current : 'VERDAD';
     return sel;
   }
 
@@ -601,10 +615,9 @@ export class EditorDialog {
         let truth = 'VERDAD';
         if (parts[1]) {
           const flag = parts[1].trim().toUpperCase().replace('Í', 'I');
-          if (flag === 'SI' || flag === 'S' || flag === 'TRUE') truth = 'SI';
-          else if (flag === 'NO' || flag === 'N' || flag === 'FALSE') truth = 'NO';
+          if (flag === 'FALSA' || flag === 'FALSO' || flag === 'F' || flag === 'FALSE') truth = 'FALSA';
           else if (flag === 'MANUAL' || flag === 'M') truth = 'manual';
-          else if (flag === 'VERDAD' || flag === 'V') truth = 'VERDAD';
+          else truth = 'VERDAD';
         }
         return { id: uid('q'), text, truth };
       })
@@ -716,6 +729,110 @@ export class EditorDialog {
       ),
     ]);
 
-    host.append(fsVol, fsVoices, fsSfx);
+    const voices = this.sound.getSpanishVoices();
+    const voiceSelect = el('select', {
+      id: 'ed-presenter-voice',
+      onchange: (e) => {
+        this.store.update((st) => { st.audio.presenterVoiceName = e.target.value; });
+        this.sound.updateConfig({ presenterVoiceName: e.target.value });
+      },
+    }, [
+      el('option', { value: '', text: 'Auto (voz masculina en español recomendada)' }),
+      ...voices.map((v) => el('option', { value: v.name, text: `${v.name} (${v.lang})` })),
+    ]);
+    voiceSelect.value = s.audio.presenterVoiceName || '';
+
+    const fsPresenter = el('fieldset', { class: 'editor-fieldset' }, [
+      el('legend', { text: 'Voz del Presentador (Lee nombre y preguntas)' }),
+      el('div', { class: 'field' }, [
+        el('label', { for: 'ed-presenter-voice', text: 'Voz instalada en este dispositivo' }),
+        voiceSelect,
+      ]),
+      el('div', { class: 'field-row' }, [
+        el('div', { class: 'range-row', style: 'grid-template-columns:100px 1fr 48px;' }, [
+          el('label', { for: 'ed-pitch', text: 'Tono grave' }),
+          el('input', {
+            type: 'range',
+            id: 'ed-pitch',
+            min: '0.55',
+            max: '1.15',
+            step: '0.02',
+            value: String(s.audio.presenterPitch ?? 0.82),
+            oninput: (e) => {
+              const v = Number(e.target.value);
+              e.target.nextSibling.textContent = v.toFixed(2);
+              this.store.update((st) => { st.audio.presenterPitch = v; });
+              this.sound.updateConfig({ presenterPitch: v });
+            },
+          }),
+          el('span', { text: Number(s.audio.presenterPitch ?? 0.82).toFixed(2) }),
+        ]),
+        el('div', { class: 'range-row', style: 'grid-template-columns:100px 1fr 48px;' }, [
+          el('label', { for: 'ed-rate', text: 'Velocidad' }),
+          el('input', {
+            type: 'range',
+            id: 'ed-rate',
+            min: '0.7',
+            max: '1.15',
+            step: '0.02',
+            value: String(s.audio.presenterRate ?? 0.9),
+            oninput: (e) => {
+              const v = Number(e.target.value);
+              e.target.nextSibling.textContent = v.toFixed(2);
+              this.store.update((st) => { st.audio.presenterRate = v; });
+              this.sound.updateConfig({ presenterRate: v });
+            },
+          }),
+          el('span', { text: Number(s.audio.presenterRate ?? 0.9).toFixed(2) }),
+        ]),
+      ]),
+      el('div', { style: 'display:flex; gap:8px; flex-wrap:wrap;' }, [
+        el('button', {
+          type: 'button',
+          class: 'h-btn h-btn--blue',
+          text: '🎤 Probar nombre y pregunta',
+          onclick: () => {
+            const name = (this.store.state.contestant || 'Invitado Estrella').trim();
+            const q = this.store.state.questions[0]?.text || '¿Has dicho toda la verdad?';
+            this.sound.speakPresenter(`Esta noche, en el sillón rojo... ${name}. Pregunta número 1. ${q}`);
+          },
+        }),
+      ]),
+      el('details', { style: 'margin-top:4px; font-size:0.84rem; color:var(--text-secondary);' }, [
+        el('summary', { style: 'cursor:pointer; font-weight:700;', text: 'Opcional: Conectar tu Fish Audio API Key (para voz de estudio clonada en vivo)' }),
+        el('div', { class: 'field-row', style: 'margin-top:10px;' }, [
+          el('div', { class: 'field' }, [
+            el('label', { for: 'ed-fish-key', text: 'Fish Audio API Key (solo local)' }),
+            el('input', {
+              type: 'text',
+              id: 'ed-fish-key',
+              value: s.audio.fishApiKey || '',
+              placeholder: 'sk-...',
+              autocomplete: 'off',
+              oninput: (e) => {
+                this.store.update((st) => { st.audio.fishApiKey = e.target.value; });
+                this.sound.updateConfig({ fishApiKey: e.target.value });
+              },
+            }),
+          ]),
+          el('div', { class: 'field' }, [
+            el('label', { for: 'ed-fish-vid', text: 'Voice ID (referencia)' }),
+            el('input', {
+              type: 'text',
+              id: 'ed-fish-vid',
+              value: s.audio.fishVoiceId || '',
+              placeholder: 'ID de voz en Fish Audio',
+              autocomplete: 'off',
+              oninput: (e) => {
+                this.store.update((st) => { st.audio.fishVoiceId = e.target.value; });
+                this.sound.updateConfig({ fishVoiceId: e.target.value });
+              },
+            }),
+          ]),
+        ]),
+      ]),
+    ]);
+
+    host.append(fsVol, fsPresenter, fsVoices, fsSfx);
   }
 }

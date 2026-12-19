@@ -465,6 +465,40 @@
   color: #fff;
 }
 
+.lower-third-input {
+  width: min(460px, 76vw);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid rgba(255, 255, 255, 0.24);
+  padding: 2px 12px 4px;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: clamp(1.7rem, 3.5vw, 2.65rem);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fff;
+  transition: border-color 180ms ease;
+}
+
+.lower-third-input::placeholder {
+  color: rgba(255, 255, 255, 0.42);
+}
+
+.lower-third-input:focus {
+  outline: none;
+  border-bottom-color: var(--ev-cyan);
+}
+
+.lower-third-hint {
+  font-family: var(--font-broadcast);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
 .lower-third-prize {
   font-family: var(--font-broadcast);
   font-size: 0.82rem;
@@ -822,9 +856,75 @@
   box-shadow: 0 10px 32px rgba(255, 18, 36, 0.42), inset 0 2px 0 rgba(255, 255, 255, 0.38);
 }
 
-.podium-btn:hover {
-  transform: translateY(-3px) scale(1.03);
-  filter: brightness(1.12);
+.discover-btn {
+  min-width: clamp(260px, 34vw, 390px);
+  min-height: 78px;
+  padding: 16px 40px;
+  border: none;
+  clip-path: var(--bevel-cut-sm);
+  background: linear-gradient(135deg, #0077d4 0%, #101d3b 48%, #c4000f 100%);
+  font-family: var(--font-display);
+  font-size: clamp(1.45rem, 2.5vw, 1.9rem);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #fff;
+  box-shadow:
+    0 14px 40px rgba(0, 0, 0, 0.78),
+    -10px 0 32px rgba(0, 174, 255, 0.35),
+    10px 0 32px rgba(255, 18, 36, 0.38),
+    inset 0 2px 0 rgba(255, 255, 255, 0.38);
+  transition: transform 150ms var(--ease-tv), filter 150ms ease;
+}
+
+.discover-btn:hover {
+  transform: translateY(-3px) scale(1.025);
+  filter: brightness(1.14);
+}
+
+.discover-btn:active {
+  transform: translateY(1px);
+}
+
+.polygraph-core {
+  position: relative;
+  width: clamp(210px, 28vw, 260px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, rgba(16, 26, 52, 0.92), rgba(3, 5, 12, 0.96));
+  box-shadow: 0 0 75px rgba(0, 174, 255, 0.32), 0 0 75px rgba(255, 18, 36, 0.32);
+}
+
+.polygraph-core-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 6px solid transparent;
+  background:
+    linear-gradient(#060a16, #060a16) padding-box,
+    conic-gradient(from 0deg, var(--ev-cyan), transparent 30%, var(--ev-red), transparent 80%, var(--ev-cyan)) border-box;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tv-stage:not([data-calm="true"]) .polygraph-core-ring {
+    animation: dial-orbit 2.8s linear infinite;
+  }
+}
+
+.polygraph-core-text {
+  position: relative;
+  z-index: 2;
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  background: var(--chrome-face);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 /* Physical 3D Glossy Red Button */
